@@ -70,6 +70,7 @@ function inspect(g: Garment) {
             </span>
             <span><strong>{{ g.name }}</strong><small>{{ g.category }} · {{ g.color }} · {{ g.season }} · {{ g.style }}</small></span>
           </button>
+          <slot name="recreate" />
           <slot name="comments" />
         </div>
         <footer><slot /><button class="primary-button go-compare" @click="emit('compare')">穿搭对比 →</button></footer>

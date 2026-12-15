@@ -5,6 +5,7 @@ import type { Garment, Outfit, LookDraft } from '../outfitTypes'
 import GarmentArt from './GarmentArt.vue'
 
 const props = defineProps<{
+  seed?: Outfit
   original?: Outfit
   items: Garment[]
   nickname?: string
@@ -23,6 +24,11 @@ const draft = ref<LookDraft>({
   description: look?.description ?? '', imageUrl: look?.imageUrl ?? '',
   gallery: [...(look?.gallery ?? [])], tags: [...(look?.tags ?? [])],
   garments: [...(look?.garments ?? [])], published: props.publish,
+  ...(props.seed ? {
+    title: props.seed.title, garments: [...props.seed.garments], scene: props.seed.scene,
+    season: ['春','夏','秋','冬','四季'].includes(props.seed.season) ? props.seed.season : '四季',
+    color: props.seed.color ?? '', style: props.seed.style ?? '',
+  } : {}),
 })
 
 const replaceAt = ref<number>()

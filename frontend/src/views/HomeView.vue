@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import OutfitEditor from '../components/OutfitEditor.vue'
+import { recreate } from '../recreate'
 import InteractionInbox from '../components/InteractionInbox.vue'
 import CreatorProfile from '../components/CreatorProfile.vue'
 import CommunityPanel from '../components/CommunityPanel.vue'
@@ -117,6 +118,8 @@ const form = ref(emptyItem())
 const publishByDefault = ref(false)
 const editingItem = ref<number>()
 const editingLook = ref<Outfit>()
+const seed = ref<Outfit>()
+const inspiration = ref<ReturnType<typeof recreate>>()
 const previewLook = ref<Outfit>()
 const linkedPost = computed(() => ownPosts.value.find(p => p.serverId === editingLook.value?.serverId))
 const pending = ref(false)
@@ -133,6 +136,7 @@ function closeItem() {
 }
 
 function closeLook() {
+  seed.value = undefined
   showAddOutfit.value = false
   editingLook.value = undefined
   previewLook.value = undefined
@@ -432,7 +436,21 @@ function seasonLabel(season: string) { return season === '四季' || season === 
 function toggleCustomItem(id: number) {
   customItemIds.value = customItemIds.value.includes(id) ? customItemIds.value.filter(itemId => itemId !== id) : [...customItemIds.value, id]
 }
+function startRemake(post: Outfit) {
+  openComparison(post)
+  compareMode.value = 'custom'
+  const result = recreate(post, items.value)
+  inspiration.value = result
+  customItemIds.value = result.slots.flatMap(s => s.match ? [s.match.id] : [])
+  customTitle.value = ('同款 · ' + post.title).slice(0, 40)
+}
+function saveCustom() {
+  if (!customOutfit.value || !compareBase.value) return
+  seed.value = { ...customOutfit.value, scene: compareBase.value.scene, style: compareBase.value.style }
+  showAddOutfit.value = true
+}
 function openComparison(outfit: Outfit) {
+  inspiration.value = undefined
   if (page.value === 'community') communityScroll.value = window.scrollY
   compareReturnPage.value = page.value === 'compare' ? compareReturnPage.value : page.value
   compareBaseId.value = outfit.id
@@ -740,7 +758,7 @@ function chooseWardrobePhoto(event: Event) {
         </div>
         <template v-if="!authLoading && !loadingWardrobe && (!syncError || page === 'profile' || page === 'community')">
         <div v-if="page === 'community' || (page === 'compare' && compareReturnPage === 'community')" v-show="page === 'community'">
-          <CommunityPanel :linked="inboxPost" @consumed="inboxPost = undefined" :key="authUser?.id ?? 0"
+          <CommunityPanel @recreate="startRemake" :linked="inboxPost" @consumed="inboxPost = undefined" :key="authUser?.id ?? 0"
             v-model:tab="browseTab" v-model:search="communitySearch" v-model:author-id="authorId"
             :user="authUser" :mine="savedOutfits" :posts="ownPosts" :community="communityOutfits" :first="firstPage"
             :paused="page === 'compare'" @cache="cachePosts" @reaction="updateReaction"
@@ -811,7 +829,21 @@ function chooseWardrobePhoto(event: Event) {
                 <button v-else-if="compareError || compareMore" type="button" class="text-button" @click="loadComparisonPage">{{ compareError ? '加载失败，点击重试' : '加载更多社区穿搭' }}</button>
                 </template>
                 <template v-else>
-                  <p class="comparison-count">从我的衣橱选衣物，右侧会立即更新；这套组合不会自动保存。</p>
+                  <section v-if="inspiration" class="remake-info">
+                    <strong>{{ authUser ? '我的衣橱' : '演示衣橱' }} · 同款建议</strong>
+                    <p v-if="!inspiration.slots.length">原帖没有标注单品，请参考左侧照片手动选衣。</p>
+                    <template v-else>
+                      <p>按{{ inspiration.season }}季及四季衣物匹配，优先同色、同风格。可在下方自由增减。</p>
+                      <div v-for="slot in inspiration.slots" :key="slot.source.id">
+                        {{ slot.source.name }} →
+                        <span v-if="slot.match">{{ slot.match.name }} · {{ slot.match.color === slot.source.color ? '同色' : '异色替代' }}{{ customItemIds.includes(slot.match.id) ? '' : '（未选）' }}</span>
+                        <b v-else>缺少合适的{{ slot.source.category }}</b>
+                      </div>
+                    </template>
+                    <button v-if="!items.length" type="button" class="text-button" @click="navigate('wardrobe')">去衣橱录入单品 →</button>
+                  </section>
+                  <p v-else class="comparison-count">从我的衣橱选衣物，右侧会立即更新；这套组合不会自动保存。</p>
+                  <button v-if="!previewLook" type="button" class="outline-button" :disabled="customItems.length < 2 || customItems.length > 12" @click="saveCustom">保存为我的穿搭 · 2–12 件</button>
                   <label class="comparison-search">给临时穿搭起个名字<input v-model="customTitle" maxlength="40" placeholder="即时组合" /></label>
                   <p class="comparison-count">已选 {{ customItems.length }} 件：{{ customItems.map(item => item.name).join('、') || '点击下方衣物图片' }} <button v-if="customItemIds.length" class="text-button" type="button" @click="customItemIds = []">清空</button></p>
                   <ClosetBrowser :items="items" :selected="customItemIds" @choose="toggleCustomItem($event.id)" />
@@ -864,10 +896,16 @@ function chooseWardrobePhoto(event: Event) {
     <nav class="mobile-nav" aria-label="移动端导航"><button v-for="link in navigation" :key="link.id" type="button" :class="{ active: page === link.id }" @click="navigate(link.id)"><span>{{ link.icon }}</span>{{ link.label.replace('我的', '') }}</button></nav>
 
     <div v-if="showAdd" class="modal-backdrop" :inert="pending" @click.self="closeItem()"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title"><div class="modal-head"><div><span class="eyebrow">ADD TO WARDROBE</span><h2 id="add-title">{{ editingItem ? "编辑衣物" : "录入一件衣物" }}</h2></div><button class="close-button" type="button" aria-label="关闭" @click="closeItem()">×</button></div><p class="modal-note">登录后图片随账号保存，游客图片仅保存在本机。单张限 1 MB。</p><div class="form-grid"><label class="full">衣物名称<input v-model="form.name" placeholder="例如：浅绿色针织衫" maxlength="50" /></label><label class="full">衣物图片（可选）<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" @change="chooseWardrobePhoto" /></label><div v-if="form.imageUrl" class="form-photo-preview"><img :src="form.imageUrl" alt="即将录入的衣物预览" /></div><label>品类<select v-model="form.category"><option v-for="category in categories.slice(1)" :key="category">{{ category }}</option></select></label><label>颜色<select v-model="form.color"><option v-for="color in Object.keys(colorTones)" :key="color">{{ color }}</option></select></label><label>季节<select v-model="form.season"><option v-for="season in ['春', '夏', '秋', '冬', '四季']" :key="season">{{ season }}</option></select></label><label>风格<select v-model="form.style"><option v-for="style in ['休闲', '通勤', '运动', '简约', '复古', '甜美', '正式']" :key="style">{{ style }}</option></select></label></div><p v-if="saveError" role="alert" class="auth-error">{{ saveError }}</p><button class="primary-button modal-submit" type="button" :disabled="pending" @click="addItem">保存到我的衣橱 <span>→</span></button></section></div>
-    <OutfitEditor v-if="showAddOutfit" v-show="!previewLook" :allow-compare="page !== 'compare'"
+    <OutfitEditor :seed="seed" v-if="showAddOutfit" v-show="!previewLook" :allow-compare="page !== 'compare'"
       :post-is-public="linkedPost?.withdrawn === false" @compare="compareDraft" :original="editingLook" :items="items" :nickname="authUser?.nickname"
       :publish="publishByDefault" :pending="pending" :error="saveError" @close="closeLook" @submit="saveLook" />
     <div v-if="showAuth" class="modal-backdrop" @click.self="showAuth = false"><section class="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title"><div class="modal-head"><div><span class="eyebrow">STYLEMATE ACCOUNT</span><h2 id="auth-title">{{ authMode === 'login' ? '登录账号' : '创建账号' }}</h2></div><button class="close-button" type="button" aria-label="关闭" @click="showAuth = false">×</button></div><div class="auth-tabs"><button type="button" :class="{ active: authMode === 'login' }" @click="authMode = 'login'; authError = ''">登录</button><button type="button" :class="{ active: authMode === 'register' }" @click="authMode = 'register'; authError = ''">注册</button></div><form class="auth-form" @submit.prevent="submitAuth"><label>用户名<input v-model="authForm.username" autocomplete="username" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+" placeholder="3–30 位字母、数字或下划线" required /></label><label v-if="authMode === 'register'">昵称<input v-model="authForm.nickname" autocomplete="nickname" maxlength="50" placeholder="社区显示的名字" required /></label><label>密码<input v-model="authForm.password" type="password" :autocomplete="authMode === 'login' ? 'current-password' : 'new-password'" :minlength="authMode === 'register' ? 8 : 1" maxlength="128" placeholder="注册时至少 8 位" required /></label><label v-if="authMode === 'register'">确认密码<input v-model="authForm.confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required /></label><p v-if="authError" class="auth-error" role="alert">{{ authError }}</p><p class="auth-hint">登录后衣橱随账号保存，游客演示数据不会自动导入。</p><button class="primary-button modal-submit" type="submit" :disabled="authPending">{{ authPending ? '请稍候…' : authMode === 'login' ? '登录' : '注册并登录' }} →</button></form></section></div>
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
   </div>
 </template>
+
+<style scoped>
+.remake-info { background: var(--panel); border-left: 3px solid var(--accent); padding: 12px; font-size: 13px; overflow-wrap: anywhere; }
+.remake-info p { color: var(--muted); margin: 6px 0; }
+.remake-info b { color: var(--danger); }
+</style>

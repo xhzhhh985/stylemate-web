@@ -25,6 +25,7 @@ const props = defineProps<{
   error: string
 }>()
 const emit = defineEmits<{
+  recreate: [post: Outfit]
   consumed: []
   cache: [posts: Outfit[]]
   reaction: [post: Outfit, kind: 'like' | 'favorite', enabled: boolean]
@@ -246,6 +247,10 @@ function remove(post: Outfit) {
       <CreatorProfile v-if="detail.ownerId && detail.ownerId !== user?.id" :author-id="detail.ownerId"
         :viewer="user?.id" mode="detail" @changed="socialVersion++" @login="detail = undefined; emit('login')" />
     </template>
+    <template #recreate>
+      <button v-if="!detail.withdrawn" type="button" class="outline-button remake"
+        @click="emit('cache', [detail]); emit('recreate', detail)">{{ detail.garments.length ? '用我的衣橱搭同款' : '仅有照片 · 手动搭同款' }} →</button>
+    </template>
     <template #comments>
       <PostComments v-if="detail.serverId && detail.ownerId && !detail.withdrawn" :key="detail.serverId"
         @visit="visit" :post-id="detail.serverId" :owner-id="detail.ownerId" :user-id="user?.id"
@@ -258,6 +263,7 @@ function remove(post: Outfit) {
 </template>
 
 <style scoped>
+.remake { width: 100%; margin-top: 16px; }
 .waterfall {
   display: grid;
   grid-template-columns: repeat(4,minmax(0,1fr));
