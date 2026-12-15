@@ -1,0 +1,42 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import type { Filters } from '../discovery'
+const filters = defineModel<Filters>({ required: true })
+const more = ref(false)
+const options = [
+  { key: 'season', label: '季节', values: ['春','夏','秋','冬','四季'] },
+  { key: 'color', label: '颜色', values: ['白','黑','绿','蓝','棕','灰','红'] },
+  { key: 'category', label: '品类', values: ['上衣','下装','连衣裙','外套','鞋子','配饰'] },
+] as const
+const active = computed(() => options.map(o => filters.value[o.key]).filter(Boolean))
+</script>
+<template>
+  <div class="discover">
+    <div class="channel-row">
+      <button v-for="name in ['','通勤','休闲','运动','简约','复古']" :key="name" type="button"
+        :aria-pressed="filters.style === name" @click="filters.style = name">{{ name || '全部' }}</button>
+      <button type="button" :aria-expanded="more" @click="more = !more">更多{{ more ? ' −' : ' +' }}</button>
+      <select v-model="filters.sort" aria-label="排序"><option value="latest">最新发布</option><option value="likes">最多点赞</option></select>
+    </div>
+    <div v-if="more || active.length" class="refine">
+      <template v-if="more">
+        <label v-for="o in options" :key="o.key">{{ o.label }}
+          <select v-model="filters[o.key]"><option value="">全部</option><option v-for="v in o.values" :key="v">{{ v }}</option></select>
+        </label>
+      </template>
+      <span v-else>{{ active.join(' / ') }}</span>
+      <button type="button" class="text-button" @click="filters.season = filters.color = filters.category = ''">清除筛选</button>
+    </div>
+  </div>
+</template>
+<style scoped>
+.discover { margin: 18px 0; border-block: 1px solid var(--ink); }
+.channel-row, .refine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px clamp(10px,2vw,26px); padding: 9px 0; font-size: 13px; }
+.channel-row button { padding: 4px 0; font-weight: 600; }
+.channel-row button[aria-pressed=true] { color: #b52c15; box-shadow: 0 2px currentColor; }
+select { background: var(--panel); border: 1px solid var(--ink); padding: 5px; font-size: 12px; }
+.channel-row select { margin-left: auto; }
+.refine { border-top: 1px dashed var(--faint); }
+.refine select { margin-left: 5px; }
+@media(max-width:560px) { .channel-row, .refine { font-size: 12px; gap: 7px 12px; } }
+</style>

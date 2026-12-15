@@ -152,6 +152,10 @@ def list_outfits(limit: int = Query(default=100, ge=1, le=100), before: int | No
         .order_by(CommunityOutfit.id.desc())
         .limit(limit)
     ).all()
+    return posts_with_likes(db, rows)
+
+
+def posts_with_likes(db: Session, rows) -> list[PublicOutfit]:
     posts = [public_outfit(row) for row in rows]
     counts = dict(db.execute(select(PostReaction.post_id, func.count()).where(
         PostReaction.kind == "like", PostReaction.post_id.in_([p.id for p in posts])

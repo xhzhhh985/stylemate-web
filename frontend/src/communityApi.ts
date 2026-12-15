@@ -1,3 +1,6 @@
+import type { Category, Outfit } from './outfitTypes'
+import type { Filters } from './discovery'
+
 export type CommunityGarment = {
   id: number
   name: string
@@ -66,4 +69,34 @@ export async function listCommunityPosts(): Promise<CommunityPost[]> {
 
 export function createCommunityPost(outfit: CommunityDraft): Promise<CommunityPost> {
   return communityRequest('/outfits', { method: 'POST', body: JSON.stringify(outfit) })
+}
+
+export function fromCommunityPost(post: CommunityPost): Outfit {
+  return {
+    ...post,
+    id: -post.id,
+    serverId: post.id,
+    color: post.color ?? undefined,
+    style: post.style ?? undefined,
+    imageUrl: post.imageUrl ?? undefined,
+    garments: post.garments.map(item => ({ ...item, category: item.category as Category, imageUrl: item.imageUrl ?? undefined })),
+    published: !post.withdrawn,
+  }
+}
+
+export type FeedPage = { items: Outfit[]; total: number; hasMore: boolean }
+export async function fetchFeed(
+  filters?: Filters, q = '', author?: number, favorites = false, cursor?: Outfit, signal?: AbortSignal,
+): Promise<FeedPage> {
+  const params = new URLSearchParams({ limit: '20', q, ...filters })
+  if (author) params.set('author', String(author))
+  if (favorites) params.set('favorites', 'true')
+  if (cursor) {
+    params.set('before', String(cursor.serverId))
+    params.set('beforeLikes', String(cursor.likes ?? 0))
+  }
+  const data = await communityRequest<{ items: CommunityPost[]; total: number; hasMore: boolean }>(
+    '/feed?' + params, { signal },
+  )
+  return { ...data, items: data.items.map(fromCommunityPost) }
 }

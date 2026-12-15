@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import OutfitEditor from '../components/OutfitEditor.vue'
 import CommunityPanel from '../components/CommunityPanel.vue'
 import type { Category, Garment, Outfit, BrowseTab, LookDraft } from '../outfitTypes'
@@ -7,7 +7,7 @@ import GarmentArt from '../components/GarmentArt.vue'
 import { matchesGarment, matchesOutfit, parseTextTarget } from '../matchRules'
 import { comparisonCandidates, filterComparisonCandidates, publishedOutfits } from '../outfitBrowse'
 import { AuthApiError, getMe, login, logout, register, removeAvatar, updateNickname, uploadAvatar, type AuthUser } from '../authApi'
-import { listCommunityPosts, type CommunityPost } from '../communityApi'
+import { fetchFeed, fromCommunityPost, listCommunityPosts, type CommunityPost, type FeedPage } from '../communityApi'
 import { recommendFromWardrobe, recommendFromWardrobeSelection, wardrobeSelectionIssue } from '../wardrobeRecommendations'
 import { demoItems, demoOutfits } from '../demoData'
 import { wardrobeRequest } from '../wardrobeApi'
@@ -48,6 +48,24 @@ const authForm = ref({ username: '', password: '', nickname: '', confirmPassword
 const items = ref<Garment[]>([])
 const savedOutfits = ref<Outfit[]>([])
 const remoteOutfits = ref<Outfit[]>([])
+const firstPage = ref<FeedPage>()
+const communityScroll = ref(0)
+function cachePosts(posts: Outfit[]) {
+  const merged = new Map(remoteOutfits.value.map(post => [post.id, post]))
+  for (const post of posts) merged.set(post.id, post)
+  remoteOutfits.value = [...merged.values()]
+}
+function updateReaction(post: Outfit, kind: 'like' | 'favorite', enabled: boolean) {
+  const ids = kind === 'like' ? liked : favorites
+  const id = post.serverId!
+  ids.value = enabled ? [...ids.value, id] : ids.value.filter(key => key !== id)
+  if (kind === 'like') {
+    const count = Math.max(0, (post.likes ?? 0) + (enabled ? 1 : -1))
+    for (const row of [post, ...remoteOutfits.value, ...ownPosts.value, ...(firstPage.value?.items ?? [])]) {
+      if (row.serverId === id) row.likes = count
+    }
+  }
+}
 const communityError = ref('')
 const publishingId = ref<number | null>(null)
 const displayName = ref(initialDisplayName())
@@ -153,6 +171,8 @@ async function useAccount(user: AuthUser | null) {
   customItemSearch.value = compareQuery.value = ''
   customTitle.value = '即时组合'
   matchError.value = ''
+  firstPage.value = undefined
+  remoteOutfits.value = []
   ownPosts.value = []
   authorId.value = undefined
   browseTab.value = 'community'
@@ -204,30 +224,18 @@ onMounted(async () => {
   await refreshCommunity()
 })
 
-function fromCommunityPost(post: CommunityPost): Outfit {
-  return {
-    ...post,
-    id: -post.id,
-    serverId: post.id,
-    color: post.color ?? undefined,
-    style: post.style ?? undefined,
-    imageUrl: post.imageUrl ?? undefined,
-    garments: post.garments.map(item => ({ ...item, category: item.category as Category, imageUrl: item.imageUrl ?? undefined })),
-    published: !post.withdrawn,
-  }
-}
-
 let refreshSequence = 0
 async function refreshCommunity() {
   const sequence = ++refreshSequence
   const user = authUser.value
   try {
     const [posts, library] = await Promise.all([
-      listCommunityPosts(),
+      fetchFeed(),
       user ? wardrobeRequest<{ posts: CommunityPost[]; likes: number[]; favorites: number[] }>(user.id, 'community/me') : null,
     ])
     if (sequence !== refreshSequence || authUser.value?.id !== user?.id) return
-    remoteOutfits.value = posts.map(fromCommunityPost)
+    firstPage.value = posts
+    remoteOutfits.value = posts.items
     ownPosts.value = library?.posts.map(fromCommunityPost) ?? []
     liked.value = library?.likes ?? []
     favorites.value = library?.favorites ?? []
@@ -390,12 +398,49 @@ const compareChoices = computed(() => {
 const filteredCompareChoices = computed(() => filterComparisonCandidates(compareChoices.value, myOutfits.value.map(outfit => outfit.id), {
   source: compareSource.value, season: compareSeason.value, garmentCategory: compareGarmentCategory.value, query: compareQuery.value,
 }))
+// Comparison can reach posts beyond the pages already opened in discovery.
+const compareMore = ref(false)
+const compareLoading = ref(false)
+const compareError = ref(false)
+let compareCursor: Outfit | undefined
+let compareRequest: AbortController | undefined
+async function loadComparisonPage() {
+  const controller = new AbortController()
+  compareRequest = controller
+  compareLoading.value = true
+  compareError.value = false
+  try {
+    const batch = await fetchFeed(undefined, compareQuery.value.trim(), undefined, false, compareCursor, controller.signal)
+    if (controller.signal.aborted) return
+    cachePosts(batch.items)
+    compareCursor = batch.items.at(-1)
+    compareMore.value = batch.hasMore
+  } catch {
+    if (!controller.signal.aborted) compareError.value = true
+  } finally {
+    if (!controller.signal.aborted) compareLoading.value = false
+  }
+}
+watch([page, compareMode, compareSource, compareQuery], (_, __, cleanup) => {
+  compareRequest?.abort()
+  compareLoading.value = compareError.value = compareMore.value = false
+  if (page.value !== 'compare' || compareMode.value !== 'existing'
+    || !['community', 'all'].includes(compareSource.value) || !firstPage.value?.hasMore) return
+  compareCursor = compareQuery.value.trim() ? undefined : firstPage.value.items.at(-1)
+  compareLoading.value = true
+  const timer = window.setTimeout(loadComparisonPage, 220)
+  cleanup(() => {
+    window.clearTimeout(timer)
+    compareRequest?.abort()
+  })
+})
 const comparisonSlots = computed(() => [compareBase.value, compareMode.value === 'custom' ? customOutfit.value : compareCandidate.value])
 function seasonLabel(season: string) { return season === '四季' || season === '混合' ? season : `${season}季` }
 function toggleCustomItem(id: number) {
   customItemIds.value = customItemIds.value.includes(id) ? customItemIds.value.filter(itemId => itemId !== id) : [...customItemIds.value, id]
 }
 function openComparison(outfit: Outfit) {
+  if (page.value === 'community') communityScroll.value = window.scrollY
   compareReturnPage.value = page.value === 'compare' ? compareReturnPage.value : page.value
   compareBaseId.value = outfit.id
   compareCandidateId.value = 0
@@ -419,7 +464,8 @@ function compareDraft(draft: LookDraft) {
 function returnFromComparison() {
   previewLook.value = undefined
   page.value = compareReturnPage.value
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+  const scroll = page.value === 'community' ? communityScroll.value : 0
+  void nextTick(() => window.scrollTo({ top: scroll, behavior: 'instant' }))
 }
 async function saveDisplayName() {
   const value = nameDraft.value.trim()
@@ -457,6 +503,12 @@ function navigate(destination: Page) {
   }
   page.value = destination
   if (destination === 'community' || destination === 'profile') void refreshCommunity()
+  if (destination === 'match') {
+    const account = authUser.value?.id
+    void listCommunityPosts().then(posts => {
+      if (page.value === 'match' && authUser.value?.id === account) remoteOutfits.value = posts.map(fromCommunityPost)
+    }).catch(() => notify('暂时只能使用已加载的穿搭'))
+  }
   resultVisible.value = false
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -696,10 +748,21 @@ function chooseWardrobePhoto(event: Event) {
           <button class="outline-button" type="button" :disabled="pending" @click="importOld">导入到我的账号</button>
         </div>
         <template v-if="!authLoading && !loadingWardrobe && (!syncError || page === 'profile' || page === 'community')">
+        <div v-if="page === 'community' || (page === 'compare' && compareReturnPage === 'community')" v-show="page === 'community'">
+          <CommunityPanel :key="authUser?.id ?? 0"
+            v-model:tab="browseTab" v-model:search="communitySearch" v-model:author-id="authorId"
+            :user="authUser" :mine="savedOutfits" :posts="ownPosts" :community="communityOutfits" :first="firstPage"
+            :paused="page === 'compare'" @cache="cachePosts" @reaction="updateReaction"
+            :favorites="favorites" :likes="liked" :error="communityError"
+            @login="openAuth()" @create="startPublish" @edit="editLook" @open="openComparison" @message="notify"
+            @refresh="refreshCommunity" @reload="refreshLibrary"
+          />
+        </div>
+
         <template v-if="page === 'home'">
           <div class="page-heading"><div><h1>总览</h1><p>衣橱、搭配与社区内容的入口。</p></div><button class="outline-button" type="button" @click="navigate('wardrobe')">查看衣橱 →</button></div>
           <section class="hero"><div class="hero-copy"><h2>今天穿什么，从衣橱里挑。</h2><p>整理衣物，保存整套搭配；也可以先看看别人的组合，再决定自己的。</p><button class="primary-button" type="button" @click="navigate('match')">开始搭配 →</button></div></section>
-          <div class="stats-row"><div class="stat-card"><span>衣橱单品</span><strong>{{ items.length }}</strong><small>当前衣橱中的件数</small></div><div class="stat-card"><span>整套穿搭</span><strong>{{ outfits.length }}</strong><small>含已保存与已发布</small></div><div class="stat-card"><span>搭配入口</span><strong>3</strong><small>衣物 · 文字 · 商品图</small></div></div>
+          <div class="stats-row"><div class="stat-card"><span>衣橱单品</span><strong>{{ items.length }}</strong><small>当前衣橱中的件数</small></div><div class="stat-card"><span>整套穿搭</span><strong>{{ savedOutfits.length + (firstPage?.total ?? 0) + (authUser ? 0 : demoOutfits.length) }}</strong><small>含已保存与已发布</small></div><div class="stat-card"><span>搭配入口</span><strong>3</strong><small>衣物 · 文字 · 商品图</small></div></div>
           <div class="section-heading"><div><span class="eyebrow">YOUR WARDROBE</span><h2>衣橱里的新灵感</h2></div><button class="text-button" type="button" @click="navigate('wardrobe')">查看全部 <span>→</span></button></div>
           <div v-if="items.length" class="preview-grid"><button v-for="item in items.slice(0, 4)" :key="item.id" class="preview-card" type="button" @click="useForMatch(item)"><div class="art-surface" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" /><span class="image-label">{{ item.category }}</span></div><div class="preview-info"><strong>{{ item.name }}</strong><span>{{ item.style }} · {{ item.season }}</span></div></button></div>
           <div v-else class="empty-state"><span>▦</span><h3>衣橱还是空的</h3><p>从录入第一件衣物开始，慢慢建立自己的衣橱。</p><button class="primary-button" type="button" @click="showAdd = true">录入第一件衣物</button></div>
@@ -731,16 +794,6 @@ function chooseWardrobePhoto(event: Event) {
           <section v-if="resultVisible" class="results"><div class="section-heading"><div><span class="eyebrow">MATCH RESULTS</span><h2>为你找到 {{ recommendedOutfits.length }} 套搭配</h2></div><span class="result-note">衣橱组合参考开源数据统计 · 非 AI 结果</span></div><p v-if="mode === 'text' && recommendationTarget && (!recommendationTarget.category || !recommendationTarget.color || !recommendationTarget.season)" class="inline-notice">已按识别出的关键词模糊筛选；还可加入品类或季节缩小范围。</p><div v-if="recommendedOutfits.length" class="outfit-grid"><article v-for="outfit in recommendedOutfits" :key="outfit.id" class="outfit-card"><button class="outfit-open" type="button" @click="openComparison(outfit)"><div class="outfit-images"><img v-if="outfit.imageUrl" class="outfit-cover-photo" :src="outfit.imageUrl" :alt="outfit.title" /><template v-else><div v-for="item in outfit.garments.slice(0, 3)" :key="item.id" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" compact /></div></template></div><div class="outfit-body"><span>{{ outfit.scene }} · {{ seasonLabel(outfit.season) }}</span><h3>{{ outfit.title }}</h3><p>{{ outfit.garments.length ? `包含 ${outfit.garments.length} 件衣物` : '整套穿搭照片' }}</p></div></button></article></div><div v-else class="empty-state"><span>✧</span><h3>还没有符合标签的搭配</h3><p>可以在“我的衣橱”录入更多衣物，或录入一整套穿搭。</p></div></section>
         </template>
 
-        <template v-else-if="page === 'community'">
-          <CommunityPanel :key="authUser?.id ?? 0"
-            v-model:tab="browseTab" v-model:search="communitySearch" v-model:author-id="authorId"
-            :user="authUser" :mine="savedOutfits" :posts="ownPosts" :community="communityOutfits"
-            :favorites="favorites" :likes="liked" :error="communityError"
-            @login="openAuth()" @create="startPublish" @edit="editLook" @open="openComparison" @message="notify"
-            @refresh="refreshCommunity" @reload="refreshLibrary"
-          />
-        </template>
-
         <template v-else-if="page === 'compare'">
           <button class="compare-back" type="button" @click="returnFromComparison">← 返回{{ previewLook ? '编辑' : compareReturnPage === 'community' ? '穿搭广场' : compareReturnPage === 'wardrobe' ? '我的衣橱' : '上一页' }}</button>
           <div class="eyebrow">LOOK COMPARISON · 穿搭对比</div>
@@ -755,13 +808,15 @@ function chooseWardrobePhoto(event: Event) {
               <div class="comparison-picker">
                 <div class="comparison-mode" role="group" aria-label="对比方式"><button type="button" :class="{ active: compareMode === 'existing' }" :aria-pressed="compareMode === 'existing'" @click="compareMode = 'existing'">选已有整套</button><button type="button" :class="{ active: compareMode === 'custom' }" :aria-pressed="compareMode === 'custom'" @click="compareMode = 'custom'">即时自定义</button></div>
                 <template v-if="compareMode === 'existing'">
-                <label class="comparison-search">搜索右侧穿搭<input v-model="compareQuery" placeholder="输入名称、颜色、场景或作者" /></label>
+                <label class="comparison-search">搜索右侧穿搭<input v-model="compareQuery" maxlength="100" placeholder="输入名称、颜色、场景或作者" /></label>
                 <div class="comparison-filter" role="group" aria-label="穿搭来源"><span>来源</span><button v-for="source in compareSources" :key="source.value" type="button" :class="{ active: compareSource === source.value }" :aria-pressed="compareSource === source.value" @click="compareSource = source.value">{{ source.label }}</button></div>
                 <div class="comparison-filter" role="group" aria-label="季节筛选"><span>季节</span><button v-for="season in ['全部', '春', '夏', '秋', '冬']" :key="season" type="button" :class="{ active: compareSeason === season }" :aria-pressed="compareSeason === season" @click="compareSeason = season">{{ season }}</button></div>
                 <div class="comparison-filter" role="group" aria-label="衣物品类筛选"><span>品类</span><button v-for="category in categories" :key="category" type="button" :class="{ active: compareGarmentCategory === category }" :aria-pressed="compareGarmentCategory === category" @click="compareGarmentCategory = category">{{ category }}</button></div>
                 <p class="comparison-count">找到 {{ filteredCompareChoices.length }} 套 · 点击卡片放到右侧</p>
-                <div v-if="filteredCompareChoices.length" class="comparison-options"><button v-for="choice in filteredCompareChoices" :key="choice.id" type="button" :class="['comparison-option', { selected: compareCandidateId === choice.id }]" :aria-pressed="compareCandidateId === choice.id" @click="compareCandidateId = choice.id"><span class="comparison-option-thumb"><img v-if="choice.imageUrl" :src="choice.imageUrl" :alt="choice.title" /><GarmentArt v-else-if="choice.garments[0]" :category="choice.garments[0].category" :color="choice.garments[0].tone" compact /><span v-else>✦</span></span><span class="comparison-option-info"><strong>{{ choice.title }}</strong><small>{{ seasonLabel(choice.season) }} · {{ choice.scene }} · {{ choice.author }}</small></span><span class="comparison-option-check">{{ compareCandidateId === choice.id ? '✓' : '→' }}</span></button></div>
-                <p v-else class="comparison-empty">没有符合条件的穿搭，试试清除关键词或切换分类。</p>
+                <div v-if="filteredCompareChoices.length" class="comparison-options"><button v-for="choice in filteredCompareChoices" :key="choice.id" type="button" :class="['comparison-option', { selected: compareCandidateId === choice.id }]" :aria-pressed="compareCandidateId === choice.id" @click="compareCandidateId = choice.id"><span class="comparison-option-thumb"><img v-if="choice.imageUrl" loading="lazy" :src="choice.imageUrl" :alt="choice.title" /><GarmentArt v-else-if="choice.garments[0]" :category="choice.garments[0].category" :color="choice.garments[0].tone" compact /><span v-else>✦</span></span><span class="comparison-option-info"><strong>{{ choice.title }}</strong><small>{{ seasonLabel(choice.season) }} · {{ choice.scene }} · {{ choice.author }}</small></span><span class="comparison-option-check">{{ compareCandidateId === choice.id ? '✓' : '→' }}</span></button></div>
+                <p v-else-if="!compareLoading && !compareMore && !compareError" class="comparison-empty">没有符合条件的穿搭，试试清除关键词或切换分类。</p>
+                <p v-if="compareLoading" role="status">正在查找社区穿搭…</p>
+                <button v-else-if="compareError || compareMore" type="button" class="text-button" @click="loadComparisonPage">{{ compareError ? '加载失败，点击重试' : '加载更多社区穿搭' }}</button>
                 </template>
                 <template v-else>
                   <p class="comparison-count">从我的衣橱选衣物，右侧会立即更新；这套组合不会自动保存。</p>
@@ -789,7 +844,7 @@ function chooseWardrobePhoto(event: Event) {
           <div v-else class="empty-state"><h3>这套穿搭已不存在</h3><button class="primary-button" type="button" @click="returnFromComparison">返回列表</button></div>
         </template>
 
-        <template v-else>
+        <template v-else-if="page === 'profile'">
           <div class="eyebrow">MY PROFILE · 只属于你的空间</div><div class="page-heading"><div><h1>我的资料<span class="heading-spark">✳</span></h1><p>了解你的喜好，为日常穿搭留下更多灵感。</p></div></div>
           <div class="profile-layout">
             <section class="profile-card">

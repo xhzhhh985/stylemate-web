@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.community import OutfitFields, PublicOutfit, photo_urls, public_outfit
+from app.community import OutfitFields, PublicOutfit, photo_urls, posts_with_likes, public_outfit
 from app.images import delete_image, read_public_photo, store_image
 from app.models import CommunityOutfit, Outfit, PostReaction, WithdrawnImage
 from app.wardrobe import DB, Look, Owner, outfit_view, owned, selected_items, set_look, snapshot
@@ -30,7 +30,7 @@ def library(db: DB, user: Owner):
     posts = db.scalars(select(CommunityOutfit).where(
         CommunityOutfit.user_id == user.id
     ).order_by(CommunityOutfit.id.desc()))
-    result = Library(posts=[public_outfit(row) for row in posts])
+    result = Library(posts=posts_with_likes(db, posts))
     reactions = db.scalars(select(PostReaction).join(CommunityOutfit).where(
         PostReaction.user_id == user.id, CommunityOutfit.withdrawn.is_(False)
     ))
