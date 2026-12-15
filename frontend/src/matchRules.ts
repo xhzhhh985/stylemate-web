@@ -39,3 +39,16 @@ export function matchesOutfit(target: MatchTarget, outfit: MatchOutfit): boolean
     (!target.season || item.season === target.season || item.season === '四季'),
   )
 }
+
+export function matchesGarment(item: MatchGarment, query: string): boolean {
+  const fields = [item.name, item.category, item.color, item.season, item.style]
+    .map(field => field?.normalize('NFKC').toLowerCase() ?? '')
+  const terms = query.normalize('NFKC').toLowerCase()
+    .split(/([春夏秋冬][季天]?|四季|[白黑绿蓝棕灰红]色?|上衣|下装|连衣裙|外套|鞋子|配饰|[\s,、]+)/)
+    .filter(term => term && !/^[\s,、]+$/.test(term))
+  return terms.every(term => {
+    if (/^[春夏秋冬][季天]?$/.test(term)) return item.season === term[0]
+    if (/^[白黑绿蓝棕灰红]色$/.test(term)) return fields.some(field => field.includes(term[0]!))
+    return fields.some(field => field.includes(term))
+  })
+}
