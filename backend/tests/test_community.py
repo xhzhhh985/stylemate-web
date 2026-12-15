@@ -14,7 +14,7 @@ from app.main import app
 PNG_ONE_PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII="
 
 
-class CommunityApiTest(unittest.TestCase):
+class ApiFixture(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
         root = Path(self.directory.name)
@@ -40,6 +40,8 @@ class CommunityApiTest(unittest.TestCase):
         self.engine.dispose()
         self.directory.cleanup()
 
+
+class CommunityApiTest(ApiFixture):
     def test_second_account_sees_first_accounts_published_outfit_and_image(self) -> None:
         outfit = {
             "title": "秋日绿色通勤", "scene": "上班", "season": "秋", "color": "绿", "style": "通勤",

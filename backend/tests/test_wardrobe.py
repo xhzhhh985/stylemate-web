@@ -1,0 +1,84 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+from test_community import ApiFixture, PNG_ONE_PIXEL
+
+G = "/api/v1/garments"
+O = "/api/v1/outfits"
+IMPORT = "/api/v1/wardrobe/import"
+PUBLIC = "/api/v1/community/outfits"
+SHIRT = dict(name="春日上衣", category="上衣", color="绿", season="春", style="通勤",
+             tone="#abcdef", surface="#123456", imageUrl=PNG_ONE_PIXEL)
+LOOK = dict(title="通勤", scene="上班", season="春", imageUrl=PNG_ONE_PIXEL)
+
+
+class WardrobeTest(ApiFixture):
+    def setUp(self):
+        super().setUp()
+        for client, name in [(self.author, "first"), (self.reader, "second")]:
+            response = client.post("/api/v1/auth/register", json=dict(
+                username=name, nickname=name, password="test-password",
+            ))
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(client.get(G).json(), [])
+            self.assertEqual(client.get(O).json(), [])
+
+    def test_isolation_login_again_and_snapshots(self):
+        a, b = self.author, self.reader
+        one = a.post(G, json=SHIRT).json()
+        two = a.post(G, json=dict(SHIRT, name="长裤", category="下装")).json()
+        body = dict(LOOK, itemIds=[two["id"], one["id"]])
+        look = a.post(O, json=body).json()
+        self.assertEqual([i["name"] for i in look["garments"]], ["长裤", "春日上衣"])
+        self.assertEqual(b.post(O, json=body).status_code, 404)
+        self.assertEqual(a.post(O, json=dict(body, itemIds=[one["id"]]*2)).status_code, 422)
+        self.assertEqual(b.get(PUBLIC).json(), [])
+        garment, outfit = f"{G}/{one['id']}", f"{O}/{look['id']}"
+        with TestClient(app) as other:
+            self.assertEqual(other.get(G).status_code, 401)
+            self.assertEqual(other.get(one["imageUrl"]).status_code, 401)
+            other.post("/api/v1/auth/login", json=dict(username="first", password="test-password"))
+            self.assertEqual(other.get(G).json(), [two, one])
+            self.assertEqual(other.get(O).json(), [look])
+        for path, payload in [(garment, SHIRT), (outfit, body)]:
+            self.assertEqual(b.get(path).status_code, 404)
+            self.assertEqual(b.put(path, json=payload).status_code, 404)
+            self.assertEqual(b.delete(path).status_code, 404)
+        self.assertEqual(b.post(outfit+"/publish").status_code, 404)
+        for record in [one, look, *look["garments"]]:
+            self.assertEqual(a.get(record["imageUrl"]).status_code, 200)
+            self.assertEqual(b.get(record["imageUrl"]).status_code, 404)
+        self.assertEqual(a.put(garment, json=dict(one, name="改名")).json()["name"], "改名")
+        self.assertEqual(a.delete(garment).status_code, 204)
+        self.assertEqual(a.get(outfit).json(), look)
+        self.assertEqual(a.get(look["garments"][1]["imageUrl"]).status_code, 200)
+        post = a.post(outfit+"/publish")
+        self.assertEqual(post.status_code, 201)
+        self.assertEqual(a.post(outfit+"/publish").status_code, 409)
+        edited = a.put(outfit, json=dict(LOOK, title="新名字")).json()
+        self.assertEqual(edited["serverId"], post.json()["id"])
+        self.assertEqual(edited["garments"], look["garments"])
+        self.assertEqual(a.delete(outfit).status_code, 204)
+        self.assertEqual(a.get(look["imageUrl"]).status_code, 404)
+        public = b.get(PUBLIC).json()[0]
+        self.assertEqual(public["title"], "通勤")
+        for record in [public, *public["garments"]]:
+            self.assertEqual(b.get(record["imageUrl"]).status_code, 200)
+
+    def test_import_atomic_idempotent_and_private(self):
+        a = self.author
+        item = dict(SHIRT, id=1700000000000)
+        look = dict(LOOK, id=1700000000001, garments=[item, dict(item, id=20)])
+        body = dict(garments=[item], outfits=[look])
+        invalid = dict(body, outfits=[dict(look, imageUrl="bad")])
+        self.assertEqual(a.post(IMPORT, json=invalid).status_code, 422)
+        self.assertEqual(a.get(G).json(), [])
+        self.assertEqual(a.post(IMPORT, json=body).json(), {"imported": 2})
+        self.assertEqual(a.post(IMPORT, json=body).json(), {"imported": 0})
+        row = a.get(O).json()[0]
+        self.assertEqual(len(row["garments"]), 2)
+        self.assertEqual(a.put(f"{O}/{row['id']}", json=dict(LOOK, itemIds=[])).json()["garments"], [])
+        self.assertEqual(self.reader.get(O).json(), [])
+        self.assertEqual(self.reader.get(G).json(), [])
+        self.assertEqual(a.get(PUBLIC).json(), [])
+        self.assertEqual(a.post(IMPORT, headers={"X-StyleMate-User": "999"}, json=body).status_code, 409)

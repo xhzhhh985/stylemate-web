@@ -34,6 +34,7 @@ class UserProfile(Base):
     avatar_url: Mapped[str | None] = mapped_column(String(500))
     height_cm: Mapped[int | None] = mapped_column(Integer)
     weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+    wardrobe_imports: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     preferred_styles: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
 
     user: Mapped[User] = relationship(back_populates="profile")
@@ -55,3 +56,40 @@ class CommunityOutfit(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.current_timestamp())
 
     user: Mapped[User] = relationship(back_populates="community_outfits")
+
+
+class PrivatePhoto:
+    # Avoid loading photo data for list requests.
+    photo: Mapped[str | None] = mapped_column(deferred=True)
+    photo_key: Mapped[str | None] = mapped_column(String(32), index=True)
+
+
+class Garment(PrivatePhoto, Base):
+    __tablename__ = "garments"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    details: Mapped[dict] = mapped_column(JSON)
+
+
+class Outfit(PrivatePhoto, Base):
+    __tablename__ = "outfits"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    details: Mapped[dict] = mapped_column(JSON)
+    post_id: Mapped[int | None] = mapped_column(ForeignKey("community_outfits.id", ondelete="SET NULL"))
+    items: Mapped[list["OutfitItem"]] = relationship(
+        order_by="OutfitItem.position", cascade="all, delete-orphan", lazy="selectin"
+    )
+
+
+class OutfitItem(PrivatePhoto, Base):
+    __tablename__ = "outfit_items"
+
+    outfit_id: Mapped[int] = mapped_column(ForeignKey("outfits.id", ondelete="CASCADE"), primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
+    garment_id: Mapped[int | None] = mapped_column(ForeignKey("garments.id", ondelete="SET NULL"))
+    snapshot: Mapped[dict] = mapped_column(JSON)

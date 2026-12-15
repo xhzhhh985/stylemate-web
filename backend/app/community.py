@@ -4,20 +4,19 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.auth import current_user
 from app.database import get_db
 from app.images import image_response, store_image
-from app.models import CommunityOutfit, User
+from app.models import CommunityOutfit, Outfit, User
 
 
 router = APIRouter(prefix="/api/v1/community", tags=["community"])
 
 
-class GarmentInput(BaseModel):
-    id: int
+class GarmentFields(BaseModel):
     name: str = Field(min_length=1, max_length=50)
     category: str = Field(min_length=1, max_length=20)
     color: str = Field(min_length=1, max_length=20)
@@ -28,7 +27,11 @@ class GarmentInput(BaseModel):
     imageUrl: str | None = Field(default=None, max_length=1_500_000)
 
 
-class OutfitInput(BaseModel):
+class GarmentInput(GarmentFields):
+    id: int
+
+
+class OutfitFields(BaseModel):
     title: str = Field(min_length=1, max_length=50)
     scene: str = Field(min_length=1, max_length=30)
     season: str = Field(min_length=1, max_length=10)
@@ -36,7 +39,6 @@ class OutfitInput(BaseModel):
     style: str | None = Field(default=None, max_length=30)
     description: str = Field(default="", max_length=300)
     imageUrl: str | None = Field(default=None, max_length=1_500_000)
-    garments: list[GarmentInput] = Field(default_factory=list, max_length=12)
 
     @field_validator("title", "scene")
     @classmethod
@@ -45,6 +47,10 @@ class OutfitInput(BaseModel):
         if not value:
             raise ValueError("内容不能为空")
         return value
+
+
+class OutfitInput(OutfitFields):
+    garments: list[GarmentInput] = Field(default_factory=list, max_length=12)
 
 
 class PublicOutfit(BaseModel):
@@ -83,6 +89,10 @@ def public_outfit(outfit: CommunityOutfit) -> PublicOutfit:
 
 @router.post("/outfits", response_model=PublicOutfit, status_code=201)
 def publish_outfit(body: OutfitInput, user: User = Depends(current_user), db: Session = Depends(get_db)) -> PublicOutfit:
+    return save_public_copy(body, user, db)
+
+
+def save_public_copy(body: OutfitInput, user: User, db: Session, source: Outfit | None = None) -> PublicOutfit:
     if not body.imageUrl and len(body.garments) < 2:
         raise HTTPException(status_code=422, detail="请上传整套照片，或至少标注两件衣物")
     created_files: list[Path] = []
@@ -105,14 +115,20 @@ def publish_outfit(body: OutfitInput, user: User = Depends(current_user), db: Se
             garments=garments,
         )
         db.add(outfit)
+        if source is not None:
+            db.flush()
+            linked = db.execute(update(Outfit).where(
+                Outfit.id == source.id, Outfit.user_id == user.id, Outfit.post_id.is_(None)
+            ).values(post_id=outfit.id))
+            if not linked.rowcount:
+                raise HTTPException(409, "这套穿搭已发布或已删除")
         db.commit()
-        db.refresh(outfit)
-        return public_outfit(outfit)
     except Exception:
         db.rollback()
         for path in created_files:
             path.unlink(missing_ok=True)
         raise
+    return public_outfit(outfit)
 
 
 @router.get("/outfits", response_model=list[PublicOutfit])

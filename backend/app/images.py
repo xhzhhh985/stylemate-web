@@ -18,9 +18,7 @@ max_image_bytes = 1024 * 1024
 image_url_prefix = "/api/v1/community/images/"
 
 
-def store_image(data_url: str | None, created_files: list[Path]) -> str | None:
-    if not data_url:
-        return None
+def decode_image(data_url: str) -> tuple[str, bytes]:
     match = image_pattern.fullmatch(data_url)
     if not match:
         raise HTTPException(status_code=422, detail="只支持 PNG、JPEG、WebP 或 GIF 图片")
@@ -37,6 +35,13 @@ def store_image(data_url: str | None, created_files: list[Path]) -> str | None:
     }[mime]
     if not data or len(data) > max_image_bytes or not valid_header:
         raise HTTPException(status_code=422, detail="图片格式无效或超过 1 MB")
+    return mime, data
+
+
+def store_image(data_url: str | None, created_files: list[Path]) -> str | None:
+    if not data_url:
+        return None
+    mime, data = decode_image(data_url)
     upload_dir.mkdir(parents=True, exist_ok=True)
     name = f"{uuid4().hex}.{extensions[mime]}"
     path = upload_dir / name

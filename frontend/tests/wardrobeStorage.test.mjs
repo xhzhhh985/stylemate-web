@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { demoItems } from '../src/demoData.ts'
-import { loadWardrobe, wardrobeKey } from '../src/wardrobeStorage.ts'
+import { legacyData, outfitsKey, loadWardrobe, wardrobeKey } from '../src/wardrobeStorage.ts'
 
 function memoryStorage() {
   const values = new Map()
@@ -35,4 +35,20 @@ test('游客旧版衣橱仅补一次新样本，之后删除样本不会重新�
   assert.equal(first.length, demoItems.length)
   storage.setItem(wardrobeKey('guest'), JSON.stringify(first.filter(item => item.id !== 7)))
   assert.equal(loadWardrobe('guest', storage).some(item => item.id === 7), false)
+})
+
+test('只读取当前账号的个人数据，导入标记不覆盖原始记录', () => {
+  const storage = memoryStorage()
+  const personal = { ...demoItems[0], id: 12345 }
+  const raw = JSON.stringify([demoItems[0], personal])
+  storage.setItem(wardrobeKey('guest'), raw)
+  storage.setItem(wardrobeKey('user-1'), raw)
+  storage.setItem(outfitsKey('user-1'), '[{"id":42}]')
+  assert.equal(legacyData(2, storage), null)
+  const data = legacyData(1, storage)
+  assert.deepEqual(data.garments, [personal])
+  assert.deepEqual(data.outfits, [{ id: 42 }])
+  storage.setItem(data.marker, '1')
+  assert.equal(legacyData(1, storage), null)
+  assert.equal(storage.getItem(wardrobeKey('user-1')), raw)
 })

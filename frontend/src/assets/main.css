@@ -2555,3 +2555,23 @@ input[type='file']::file-selector-button {
     display: none;
   }
 }
+
+.private-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+.wardrobe-card-body .subtle-icon {
+  flex-shrink: 0;
+  width: auto;
+  font-size: 13px;
+}
+
+.home-note:has(button) {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}

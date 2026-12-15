@@ -33,3 +33,18 @@ export function loadWardrobe(scope: string, storage: StorageAccess): DemoGarment
   storage.setItem(demoSeedKey(scope), '1')
   return merged
 }
+
+export function outfitsKey(scope: string): string {
+  return scope === 'guest' ? 'stylemate-demo-outfits-v1' : `stylemate-demo-outfits-v1:${scope}`
+}
+
+export function legacyData(userId: number, storage: Pick<Storage, 'getItem'>) {
+  const scope = `user-${userId}`
+  const marker = `stylemate-imported-v1:${scope}`
+  if (storage.getItem(marker)) return null
+  const garments = JSON.parse(storage.getItem(wardrobeKey(scope)) ?? '[]') as DemoGarment[]
+  const outfits = JSON.parse(storage.getItem(outfitsKey(scope)) ?? '[]') as unknown[]
+  if (!Array.isArray(garments) || !Array.isArray(outfits)) throw new Error('旧数据格式错误')
+  const personal = removeUnchangedDemoItems(garments, demoItems)
+  return personal.length || outfits.length ? { marker, garments: personal, outfits } : null
+}
