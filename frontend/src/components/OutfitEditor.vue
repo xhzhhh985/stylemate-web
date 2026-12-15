@@ -10,7 +10,7 @@ const props = defineProps<{
   nickname?: string
   publish: boolean
   allowCompare: boolean
-  withdrawn: boolean
+  postIsPublic: boolean
   pending: boolean
   error: string
 }>()
@@ -28,7 +28,7 @@ const replaceAt = ref<number>()
 const searchInput = ref<HTMLInputElement>()
 const reading = ref(false)
 const confirming = ref(false)
-const canSync = !!look?.serverId && !isPost
+const canSync = computed(() => !!look?.serverId && !isPost && props.postIsPublic)
 const cancelButton = ref<HTMLButtonElement>()
 function finish(sync: boolean) {
   confirming.value = false
@@ -104,7 +104,7 @@ function submit() {
   else if (!draft.value.imageUrl && selected.value.length < 2) message.value = '请上传整套照片，或至少选择两件单品。'
   else {
     message.value = ''
-    if (!canSync) return finish(false)
+    if (!canSync.value) return finish(false)
     confirming.value = true
     void nextTick(() => cancelButton.value?.focus())
   }
@@ -116,7 +116,7 @@ function submit() {
     <section v-if="confirming" class="modal sync-choice" role="alertdialog" aria-modal="true" aria-labelledby="sync-title" aria-describedby="sync-detail">
       <span class="eyebrow">STYLEMATE · 我的发布</span>
       <h2 id="sync-title">是否同步更新社区穿搭？</h2>
-      <p id="sync-detail">同步会用本次的单品、照片和文字覆盖原帖，保留点赞和收藏。{{ withdrawn ? '这条发布已撤回，同步后仍不会公开。' : '其他人会看到更新后的内容。' }}</p>
+      <p id="sync-detail">同步会用本次的单品、照片和文字覆盖原帖，保留点赞和收藏。其他人会看到更新后的内容。</p>
       <div>
         <button ref="cancelButton" type="button" class="text-button" @click="dismiss">取消</button>
         <button type="button" class="outline-button" @click="finish(false)">仅保存私人穿搭</button>
