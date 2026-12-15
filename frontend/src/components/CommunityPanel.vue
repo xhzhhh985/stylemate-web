@@ -16,13 +16,12 @@ const props = defineProps<{
   error: string
 }>()
 const emit = defineEmits<{
-  create: []; login: []; refresh: []; reload: []; open: [outfit: Outfit]; message: [message: string]
+  edit: [post: Outfit]; create: []; login: []; refresh: []; reload: []; open: [outfit: Outfit]; message: [message: string]
 }>()
 const tab = defineModel<BrowseTab>('tab', { required: true })
 const search = defineModel<string>('search', { required: true })
 const authorId = defineModel<number>('authorId')
 const busy = ref(false)
-const editing = ref<Outfit>()
 const failure = ref('')
 const tabs = computed(() => [
   { id: 'community', title: '社区穿搭', entries: props.community, empty: '还没有公开穿搭。' },
@@ -57,7 +56,6 @@ async function change(post: Outfit, suffix: string, method: string, body?: unkno
   failure.value = ''
   try {
     await wardrobeRequest(props.user.id, 'community/outfits/' + post.serverId + suffix, method, body)
-    editing.value = undefined
     if (suffix === '/save' || !suffix && method === 'DELETE') emit('reload')
     else emit('refresh')
     if (message) emit('message', message)
@@ -77,12 +75,6 @@ function remove(post: Outfit) {
   const note = saved(post) ? '私人穿搭会保留。' : '你没有关联的私人副本，建议先保存到我的穿搭。'
   if (window.confirm('永久删除发布《' + post.title + '》和相关点赞、收藏？' + note))
     void change(post, '', 'DELETE', undefined, '已删除社区发布')
-}
-function submitEdit() {
-  const post = editing.value
-  if (!post) return
-  const { title, scene, color, style, description, season } = post
-  void change(post, '', 'PATCH', { title, scene, color, style, description, season }, '发布内容已更新')
 }
 </script>
 
@@ -140,9 +132,12 @@ function submitEdit() {
       </button>
       <div v-if="tab === 'posts' && !authorId" class="post-actions">
         <button :disabled="busy || saved(post)" @click="change(post, '/save', 'POST', undefined, '已保存到我的穿搭')">{{ saved(post) ? '已保存' : '保存到我的穿搭' }}</button>
-        <button :disabled="busy" @click="editing = { ...post }; failure = ''">编辑</button>
+        <button :disabled="busy" @click="emit('edit', post)">编辑</button>
         <button :disabled="busy" @click="toggleVisibility(post)">{{ post.withdrawn ? '重新发布' : '撤回' }}</button>
         <button class="danger" :disabled="busy" @click="remove(post)">删除</button>
+      </div>
+      <div v-else-if="tab === 'mine' && !authorId" class="post-actions">
+        <button type="button" @click="emit('edit', post)">编辑穿搭</button>
       </div>
       <div v-else-if="post.ownerId" class="post-actions">
         <button :disabled="busy" :aria-pressed="active(post, 'like')" @click="react(post, 'like')">
@@ -155,20 +150,4 @@ function submitEdit() {
     </article>
   </div>
   <div v-else class="empty-state"><h3>{{ search.trim() ? '没有找到相关穿搭' : authorId ? '暂无公开穿搭' : current.empty }}</h3></div>
-  <div v-if="editing" class="modal-backdrop">
-    <form class="modal" role="dialog" aria-label="编辑发布" @submit.prevent="submitEdit">
-      <div class="modal-head"><h2>编辑发布</h2><button type="button" class="close-button" :disabled="busy" @click="editing = undefined">×</button></div>
-      <p class="modal-note">仅更新这条发布的文字和标签，保留原图片、单品和私人穿搭。</p>
-      <div class="form-grid">
-        <label class="full">穿搭名称<input v-model="editing.title" maxlength="50" required /></label>
-        <label>场景<input v-model="editing.scene" maxlength="30" required /></label>
-        <label>季节<select v-model="editing.season"><option v-for="s in ['春','夏','秋','冬','四季']" :key="s">{{ s }}</option></select></label>
-        <label>主色调<input v-model="editing.color" maxlength="20" /></label>
-        <label>风格<input v-model="editing.style" maxlength="30" /></label>
-        <label class="full">说明<textarea v-model="editing.description" maxlength="300"></textarea></label>
-      </div>
-      <p v-if="failure" class="auth-error" role="alert">{{ failure }}</p>
-      <button class="primary-button modal-submit" :disabled="busy">保存修改</button>
-    </form>
-  </div>
 </template>

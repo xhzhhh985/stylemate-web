@@ -2608,3 +2608,8 @@ input[type='file']::file-selector-button {
   .browse-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .post-actions button { min-height: 40px; }
 }
+
+.comparison-fixed { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; }
+.comparison-fixed strong { grid-column: 1; overflow-wrap: anywhere; }
+.comparison-fixed .edit-current { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+.comparison-publish + .comparison-publish { margin-left: 8px; }

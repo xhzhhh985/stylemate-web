@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -6,16 +7,12 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.community import OutfitFields, PublicOutfit, public_outfit
-from app.images import delete_image, read_public_photo
+from app.images import delete_image, read_public_photo, store_image
 from app.models import CommunityOutfit, Outfit, PostReaction, WithdrawnImage
-from app.wardrobe import DB, Owner, outfit_view, owned, set_look, snapshot
+from app.wardrobe import DB, Look, Owner, outfit_view, owned, selected_items, set_look, snapshot
 
 router = APIRouter(prefix="/api/v1/community", tags=["community"])
 Kind = Literal["like", "favorite"]
-
-
-class PostEdit(OutfitFields):
-    imageUrl: None = None
 
 
 class Visibility(BaseModel):
@@ -44,12 +41,45 @@ def library(db: DB, user: Owner):
 
 
 @router.patch("/outfits/{post_id}", response_model=PublicOutfit)
-def edit_post(post_id: int, body: PostEdit, db: DB, user: Owner):
+def edit_post(post_id: int, body: Look, db: DB, user: Owner):
     row = owned(db, CommunityOutfit, user, post_id)
-    for field, value in body.model_dump(exclude={"imageUrl"}).items():
-        setattr(row, field, value)
-    db.commit()
+    old_urls = photo_urls(row)
+    created: list[Path] = []
+    try:
+        if body.itemIds is not None:
+            originals = {item["id"]: item for item in row.garments}
+            garments = []
+            for item in selected_items(db, user, body.itemIds, originals):
+                if isinstance(item, dict):
+                    garments.append(item)
+                else:
+                    garments.append(dict(item.details, id=item.id, imageUrl=store_image(item.photo, created)))
+            row.garments = garments
+        if "imageUrl" in body.model_fields_set and body.imageUrl != row.image_url:
+            row.image_url = store_image(body.imageUrl, created)
+        if not row.image_url and len(row.garments) < 2:
+            raise HTTPException(422, "请上传整套照片，或选择至少两件不同的衣物")
+        for field, value in body.model_dump(exclude={"imageUrl", "itemIds"}, exclude_unset=True).items():
+            setattr(row, field, value)
+        new_urls = photo_urls(row)
+        if row.withdrawn:
+            db.execute(delete(WithdrawnImage).where(
+                WithdrawnImage.post_id == post_id, WithdrawnImage.url.in_(old_urls - new_urls)
+            ))
+            db.add_all(WithdrawnImage(url=url, post_id=post_id) for url in new_urls - old_urls)
+        db.commit()
+    except Exception:
+        db.rollback()
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise
+    for url in old_urls - new_urls:
+        delete_image(url)
     return public_outfit(row)
+
+
+def photo_urls(row: CommunityOutfit) -> set[str]:
+    return {url for url in [row.image_url, *(item.get("imageUrl") for item in row.garments)] if url}
 
 
 @router.put("/outfits/{post_id}/visibility", response_model=PublicOutfit)
@@ -59,8 +89,7 @@ def visibility(post_id: int, body: Visibility, db: DB, user: Owner):
         return public_outfit(row)
     row.withdrawn = body.withdrawn
     if row.withdrawn:
-        urls = {row.image_url, *(item.get("imageUrl") for item in row.garments)}
-        db.add_all(WithdrawnImage(url=url, post_id=post_id) for url in urls if url)
+        db.add_all(WithdrawnImage(url=url, post_id=post_id) for url in photo_urls(row))
     else:
         db.execute(delete(WithdrawnImage).where(WithdrawnImage.post_id == post_id))
     db.commit()
@@ -70,7 +99,7 @@ def visibility(post_id: int, body: Visibility, db: DB, user: Owner):
 @router.delete("/outfits/{post_id}", status_code=204)
 def delete_post(post_id: int, db: DB, user: Owner):
     row = owned(db, CommunityOutfit, user, post_id)
-    photos = [row.image_url, *(g.get("imageUrl") for g in row.garments)]
+    photos = photo_urls(row)
     db.execute(update(Outfit).where(Outfit.post_id == post_id).values(post_id=None))
     db.execute(delete(PostReaction).where(PostReaction.post_id == post_id))
     db.execute(delete(WithdrawnImage).where(WithdrawnImage.post_id == post_id))

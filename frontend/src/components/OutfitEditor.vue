@@ -1,0 +1,194 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
+import { matchesGarment } from '../matchRules'
+import type { Garment, Outfit, LookDraft } from '../outfitTypes'
+import GarmentArt from './GarmentArt.vue'
+
+const props = defineProps<{
+  original?: Outfit
+  items: Garment[]
+  nickname?: string
+  publish: boolean
+  pending: boolean
+  error: string
+}>()
+const emit = defineEmits<{ close: []; submit: [draft: LookDraft] }>()
+const look = props.original
+const isPost = !!look?.ownerId
+const draft = ref<LookDraft>({
+  title: look?.title ?? '', scene: look?.scene ?? '', season: look?.season ?? '春',
+  color: look ? look.color ?? '' : '绿', style: look ? look.style ?? '' : '休闲',
+  description: look?.description ?? '', imageUrl: look?.imageUrl ?? '',
+  garments: [...(look?.garments ?? [])], published: props.publish,
+})
+const query = ref('')
+const replaceAt = ref<number>()
+const searchInput = ref<HTMLInputElement>()
+const reading = ref(false)
+const message = ref('')
+const selected = computed(() => draft.value.garments)
+const target = computed(() => replaceAt.value === undefined ? null : selected.value[replaceAt.value])
+const groups = computed(() => {
+  const order = ['上衣', '下装', '连衣裙', '外套', '鞋子', '配饰']
+  if (target.value) {
+    const preferred = target.value.category
+    order.sort((a, b) => Number(b === preferred) - Number(a === preferred))
+  }
+  return order.map(category => ({
+    category, entries: props.items.filter(g => g.category === category && matchesGarment(g, query.value)),
+  })).filter(group => group.entries.length)
+})
+const has = (id: number) => selected.value.some(g => g.id === id)
+function replace(index?: number) {
+  replaceAt.value = index
+  query.value = ''
+  message.value = ''
+  if (index !== undefined) void nextTick(() => {
+    searchInput.value?.focus({ preventScroll: true })
+    searchInput.value?.scrollIntoView({ block: 'center' })
+  })
+}
+function remove(index: number) {
+  selected.value.splice(index, 1)
+  replace()
+}
+function choose(item: Garment) {
+  const index = selected.value.findIndex(g => g.id === item.id)
+  if (replaceAt.value !== undefined) {
+    if (index >= 0) return
+    selected.value.splice(replaceAt.value, 1, item)
+    replace()
+  } else if (index >= 0) {
+    remove(index)
+  } else if (selected.value.length >= 12) {
+    message.value = '每套最多 12 件，请先移除或更换一件。'
+  } else {
+    selected.value.push(look?.garments.find(g => g.id === item.id) ?? item)
+    message.value = ''
+  }
+}
+function choosePhoto(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 1024 * 1024) {
+    message.value = '请选择 1 MB 以内的 PNG、JPEG、WebP 或 GIF 图片。'
+    return
+  }
+  const reader = new FileReader()
+  reading.value = true
+  message.value = ''
+  reader.onload = () => { if (typeof reader.result === 'string') draft.value.imageUrl = reader.result }
+  reader.onerror = () => { message.value = '图片读取失败，请重新选择。' }
+  reader.onloadend = () => { reading.value = false }
+  reader.readAsDataURL(file)
+}
+function submit() {
+  if (reading.value || props.pending) return
+  if (!draft.value.title.trim()) message.value = '请填写穿搭名称。'
+  else if (target.value) message.value = '请选择替换单品，或取消更换。'
+  else if (!draft.value.imageUrl && selected.value.length < 2) message.value = '请上传整套照片，或至少选择两件单品。'
+  else {
+    message.value = ''
+    emit('submit', draft.value)
+  }
+}
+</script>
+
+<template>
+  <div class="modal-backdrop" :inert="pending" @click.self="emit('close')">
+    <form class="modal outfit-modal" role="dialog" aria-modal="true" aria-labelledby="outfit-add-title" @submit.prevent="submit">
+      <div class="modal-head">
+        <div><span class="eyebrow">{{ look ? 'EDIT LOOK' : 'CREATE A LOOK' }}</span>
+          <h2 id="outfit-add-title">{{ isPost ? '编辑社区发布' : look ? '编辑穿搭' : '录入整套穿搭' }}</h2>
+        </div>
+        <button type="button" class="close-button" aria-label="关闭" @click="emit('close')">×</button>
+      </div>
+      <p class="modal-note" v-if="isPost">{{ look?.withdrawn ? '保存后仍为撤回状态。' : '保存后，社区将看到更新后的照片和单品。' }}私人穿搭保持不变。</p>
+      <p class="modal-note" v-else-if="look">修改将保存在原穿搭中。{{ look.serverId ? '已发布的社区副本不会同步修改。' : '' }}</p>
+      <p class="modal-note" v-else>上传整套照片，或从衣橱选择至少两件单品。</p>
+      <div class="form-grid">
+        <label class="full">穿搭名称<input v-model="draft.title" maxlength="50" required placeholder="例如：秋日通勤" /></label>
+        <label>场景<input v-model="draft.scene" maxlength="30" placeholder="日常" /></label>
+        <label>季节<select v-model="draft.season"><option v-for="s in ['春','夏','秋','冬','四季']" :key="s">{{ s }}</option></select></label>
+        <label>主色调<input v-model="draft.color" list="look-colors" maxlength="20" placeholder="选择或输入颜色" /></label>
+        <datalist id="look-colors"><option v-for="c in ['白','黑','绿','蓝','棕','灰','红']" :key="c">{{ c }}</option></datalist>
+        <label>风格<input v-model="draft.style" list="look-styles" maxlength="30" placeholder="选择或输入风格" /></label>
+        <datalist id="look-styles"><option v-for="style in ['休闲','通勤','运动','简约','复古','甜美','正式']" :key="style">{{ style }}</option></datalist>
+        <label class="full">搭配说明<textarea v-model="draft.description" maxlength="300" placeholder="介绍这套搭配的思路"></textarea></label>
+        <label class="full">整套照片（可选，1 MB 以内）<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" :disabled="reading" @change="choosePhoto" /></label>
+        <div v-if="draft.imageUrl" class="full cover-row">
+          <div class="form-photo-preview"><img :src="draft.imageUrl" alt="整套照片预览" /></div>
+          <button type="button" class="text-button" @click="draft.imageUrl = ''">移除照片，显示单品拼图</button>
+        </div>
+      </div>
+      <h3 class="outfit-picker-label">当前单品 · {{ selected.length }} 件</h3>
+      <div v-for="(g, i) in selected" :key="g.id" class="look-slot" :class="{ replacing: replaceAt === i }">
+        <span class="picker-thumb" :style="{ background: g.surface }">
+          <img v-if="g.imageUrl" class="garment-photo" :src="g.imageUrl" :alt="g.name" />
+          <GarmentArt v-else :category="g.category" :color="g.tone" compact />
+        </span>
+        <div><strong>{{ g.name }}</strong><small>{{ g.category }} · {{ g.color }} · {{ g.season }} · {{ g.style }}</small></div>
+        <button type="button" :disabled="!items.length" @click="replace(replaceAt === i ? undefined : i)">{{ replaceAt === i ? '取消' : '更换' }}</button>
+        <button type="button" @click="remove(i)">移除</button>
+      </div>
+      <template v-if="items.length">
+        <div class="picker-heading"><strong>{{ target ? '正在更换「' + target.name + '」' : '从衣橱添加单品' }}</strong>
+          <button v-if="target" class="text-button" type="button" @click="replace()">取消更换</button>
+        </div>
+        <input ref="searchInput" v-model="query" class="look-search" type="search" placeholder="搜索名称、品类、颜色或季节" aria-label="搜索可选单品" @keydown.enter.prevent />
+        <div class="garment-groups outfit-picker-groups">
+          <details v-for="(group, i) in groups" :key="group.category" class="garment-group" :open="!!query || i === 0">
+            <summary>{{ group.category }} <span>{{ group.entries.length }} 件</span></summary>
+            <div class="outfit-picker">
+              <label v-for="g in group.entries" :key="g.id" class="outfit-picker-item">
+                <input type="checkbox" :checked="has(g.id)" :disabled="!!target && has(g.id)" @change="choose(g)" />
+                <span class="picker-thumb" :style="{ background: g.surface }">
+                  <img v-if="g.imageUrl" class="garment-photo" :src="g.imageUrl" :alt="g.name" />
+                  <GarmentArt v-else :category="g.category" :color="g.tone" compact />
+                </span>
+                <span><strong>{{ g.name }}</strong><small>{{ g.category }} · {{ g.color }} · {{ g.season }}</small></span>
+              </label>
+            </div>
+          </details>
+          <p v-if="!groups.length" class="modal-note">没有匹配的单品，试试其他关键词。</p>
+        </div>
+      </template>
+      <p v-else class="modal-note">衣橱为空，先录入单品才能更换。已有的单品仍会保留。</p>
+      <label v-if="!look?.serverId" class="publish-choice">
+        <input v-model="draft.published" type="checkbox" :disabled="!nickname" /> 同时发布到社区（{{ nickname ?? '请先登录' }}）
+      </label>
+      <div class="look-footer">
+        <p v-if="message || error" role="alert" class="auth-error">{{ message || error }}</p>
+        <div><button class="outline-button" type="button" @click="emit('close')">取消</button>
+          <button class="primary-button modal-submit" type="submit" :disabled="pending || reading">
+            {{ pending ? '保存中…' : isPost ? '更新社区发布' : look ? '保存修改' : '保存整套穿搭' }} →
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</template>
+
+<style scoped>
+.modal-backdrop { grid-template-columns: minmax(0, 1fr); }
+.outfit-modal { width: min(620px, 100%); min-width: 0; scroll-padding-bottom: 88px; }
+.form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-grid label, .form-grid input, .form-grid select, .form-grid textarea { min-width: 0; }
+@media (max-width: 480px) {
+  .modal-backdrop { padding: 10px; }
+  .outfit-modal { padding-inline: 12px; }
+}
+.look-slot, .cover-row, .picker-heading, .look-footer > div { display: flex; align-items: center; gap: 10px; }
+.look-slot { padding: 6px; border: 1px solid var(--line); margin-top: 6px; font-size: 12px; }
+.look-slot.replacing { box-shadow: inset 0 0 0 2px var(--ink); background: var(--soft); }
+.look-slot > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.look-slot small { display: block; color: var(--muted); margin-top: 3px; }
+.look-slot button { padding: 8px 4px; font-weight: 600; }
+.look-slot button:first-of-type { text-decoration: underline; text-underline-offset: 3px; }
+.picker-heading { margin: 16px 0 8px; font-size: 13px; justify-content: space-between; }
+.look-search { width: 100%; margin-bottom: 8px; padding: 10px; border: 2px solid var(--ink); font-size: 13px; }
+.look-footer { position: sticky; bottom: -20px; background: var(--panel); border-top: 2px solid var(--ink); padding: 12px 0; margin-top: 14px; z-index: 2; }
+.look-footer .modal-submit { margin: 0; flex: 1; justify-content: center; }
+</style>

@@ -149,12 +149,28 @@ def set_look(row, body):
         raise HTTPException(422, "请上传整套照片，或选择至少两件不同的衣物")
 
 
+def selected_items(db, user, ids, originals):
+    if len(set(ids)) != len(ids):
+        raise HTTPException(422, "不能重复选择同一件衣物")
+    # Original snapshots are scoped to this look, including retired or imported items.
+    for key in ids:
+        if key in originals:
+            yield originals[key]
+        else:
+            yield owned(db, Garment, user, key)
+
+
 def save_look(db, user, row, body):
     if body.itemIds is not None:
-        if len(set(body.itemIds)) != len(body.itemIds):
-            raise HTTPException(422, "不能重复选择同一件衣物")
-        selected = [owned(db, Garment, user, key) for key in body.itemIds]
-        row.items = [snapshot(i, g.id, g.details, g.photo, g.id) for i, g in enumerate(selected)]
+        originals = {item.snapshot["id"]: item for item in row.items}
+        items = []
+        for position, item in enumerate(selected_items(db, user, body.itemIds, originals)):
+            if isinstance(item, OutfitItem):
+                items.append(OutfitItem(position=position, garment_id=item.garment_id,
+                                        snapshot=item.snapshot, photo=item.photo, photo_key=item.photo_key))
+            else:
+                items.append(snapshot(position, item.id, item.details, item.photo, item.id))
+        row.items = items
     set_look(row, body)
     db.add(row)
     db.commit()

@@ -65,6 +65,42 @@ class WardrobeTest(ApiFixture):
         for record in [public, *public["garments"]]:
             self.assertEqual(b.get(record["imageUrl"]).status_code, 200)
 
+    def test_replace_one_slot_preserves_retired_snapshot_and_separate_post(self):
+        a, b = self.author, self.reader
+        first, second, third = [a.post(G, json=dict(SHIRT, name=name)).json()
+                                for name in ("上衣", "原下装", "新下装")]
+        foreign = b.post(G, json=SHIRT).json()
+        created = a.post(O, json=dict(LOOK, itemIds=[first["id"], second["id"]])).json()
+        path = f"{O}/{created['id']}"
+        post = a.post(path + "/publish").json()
+        public = f"{PUBLIC}/{post['id']}"
+        a.delete(f"{G}/{first['id']}")
+        change = dict(LOOK, imageUrl="", title="换装", season="冬", style="复古",
+                      itemIds=[first["id"], third["id"]])
+        for endpoint, method in [(path, a.put), (public, a.patch)]:
+            invalid = dict(change, itemIds=[first["id"], foreign["id"]])
+            self.assertEqual(method(endpoint, json=invalid).status_code, 404)
+            self.assertEqual(method(endpoint, json=dict(change, itemIds=[first["id"]])).status_code, 422)
+        edited = a.put(path, json=change).json()
+        self.assertEqual(edited["id"], created["id"])
+        self.assertEqual(edited["garments"][0], created["garments"][0])
+        self.assertEqual(edited["garments"][1]["name"], "新下装")
+        self.assertEqual(edited["style"], "复古")
+        self.assertIsNone(edited["imageUrl"])
+        self.assertEqual(a.get(O).json(), [edited])
+        self.assertEqual(b.get(PUBLIC).json()[0]["garments"], post["garments"])
+        self.assertEqual(a.put(public + "/visibility", json={"withdrawn": True}).status_code, 200)
+        changed = a.patch(public, json=dict(change, title="公开换装")).json()
+        self.assertEqual(changed["id"], post["id"])
+        self.assertEqual(changed["garments"][0], post["garments"][0])
+        photo = changed["garments"][1]["imageUrl"]
+        self.assertEqual(b.get(photo).status_code, 404)
+        self.assertEqual(a.get(photo).status_code, 200)
+        self.assertEqual(a.put(public + "/visibility", json={"withdrawn": False}).status_code, 200)
+        self.assertEqual(b.get(photo).status_code, 200)
+        self.assertEqual(b.get(PUBLIC).json()[0]["title"], "公开换装")
+        self.assertEqual(a.get(O).json(), [edited])
+
     def test_import_atomic_idempotent_and_private(self):
         a = self.author
         item = dict(SHIRT, id=1700000000000)
