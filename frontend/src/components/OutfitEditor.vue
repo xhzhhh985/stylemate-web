@@ -9,10 +9,12 @@ const props = defineProps<{
   items: Garment[]
   nickname?: string
   publish: boolean
+  allowCompare: boolean
+  withdrawn: boolean
   pending: boolean
   error: string
 }>()
-const emit = defineEmits<{ close: []; submit: [draft: LookDraft] }>()
+const emit = defineEmits<{ close: []; compare: [draft: LookDraft]; submit: [draft: LookDraft, sync: boolean] }>()
 const look = props.original
 const isPost = !!look?.ownerId
 const draft = ref<LookDraft>({
@@ -25,6 +27,17 @@ const query = ref('')
 const replaceAt = ref<number>()
 const searchInput = ref<HTMLInputElement>()
 const reading = ref(false)
+const confirming = ref(false)
+const canSync = !!look?.serverId && !isPost
+const cancelButton = ref<HTMLButtonElement>()
+function finish(sync: boolean) {
+  confirming.value = false
+  emit('submit', draft.value, sync)
+}
+function dismiss() {
+  if (confirming.value) confirming.value = false
+  else emit('close')
+}
 const message = ref('')
 const selected = computed(() => draft.value.garments)
 const target = computed(() => replaceAt.value === undefined ? null : selected.value[replaceAt.value])
@@ -91,14 +104,26 @@ function submit() {
   else if (!draft.value.imageUrl && selected.value.length < 2) message.value = '请上传整套照片，或至少选择两件单品。'
   else {
     message.value = ''
-    emit('submit', draft.value)
+    if (!canSync) return finish(false)
+    confirming.value = true
+    void nextTick(() => cancelButton.value?.focus())
   }
 }
 </script>
 
 <template>
-  <div class="modal-backdrop" :inert="pending" @click.self="emit('close')">
-    <form class="modal outfit-modal" role="dialog" aria-modal="true" aria-labelledby="outfit-add-title" @submit.prevent="submit">
+  <div class="modal-backdrop" :inert="pending" @click.self="dismiss" @keydown.esc.stop="dismiss">
+    <section v-if="confirming" class="modal sync-choice" role="alertdialog" aria-modal="true" aria-labelledby="sync-title" aria-describedby="sync-detail">
+      <span class="eyebrow">STYLEMATE · 我的发布</span>
+      <h2 id="sync-title">是否同步更新社区穿搭？</h2>
+      <p id="sync-detail">同步会用本次的单品、照片和文字覆盖原帖，保留点赞和收藏。{{ withdrawn ? '这条发布已撤回，同步后仍不会公开。' : '其他人会看到更新后的内容。' }}</p>
+      <div>
+        <button ref="cancelButton" type="button" class="text-button" @click="dismiss">取消</button>
+        <button type="button" class="outline-button" @click="finish(false)">仅保存私人穿搭</button>
+        <button type="button" class="primary-button" @click="finish(true)">同时更新社区</button>
+      </div>
+    </section>
+    <form v-show="!confirming" class="modal outfit-modal" role="dialog" aria-modal="true" aria-labelledby="outfit-add-title" @submit.prevent="submit">
       <div class="modal-head">
         <div><span class="eyebrow">{{ look ? 'EDIT LOOK' : 'CREATE A LOOK' }}</span>
           <h2 id="outfit-add-title">{{ isPost ? '编辑社区发布' : look ? '编辑穿搭' : '录入整套穿搭' }}</h2>
@@ -106,7 +131,7 @@ function submit() {
         <button type="button" class="close-button" aria-label="关闭" @click="emit('close')">×</button>
       </div>
       <p class="modal-note" v-if="isPost">{{ look?.withdrawn ? '保存后仍为撤回状态。' : '保存后，社区将看到更新后的照片和单品。' }}私人穿搭保持不变。</p>
-      <p class="modal-note" v-else-if="look">修改将保存在原穿搭中。{{ look.serverId ? '已发布的社区副本不会同步修改。' : '' }}</p>
+      <p class="modal-note" v-else-if="look">修改将保存在原穿搭中。{{ canSync ? '保存时可选择是否同步到社区。' : '' }}</p>
       <p class="modal-note" v-else>上传整套照片，或从衣橱选择至少两件单品。</p>
       <div class="form-grid">
         <label class="full">穿搭名称<input v-model="draft.title" maxlength="50" required placeholder="例如：秋日通勤" /></label>
@@ -162,6 +187,7 @@ function submit() {
       <div class="look-footer">
         <p v-if="message || error" role="alert" class="auth-error">{{ message || error }}</p>
         <div><button class="outline-button" type="button" @click="emit('close')">取消</button>
+          <button v-if="allowCompare && look && !isPost" class="outline-button preview-look" type="button" :disabled="reading" @click="emit('compare', draft)">穿搭对比</button>
           <button class="primary-button modal-submit" type="submit" :disabled="pending || reading">
             {{ pending ? '保存中…' : isPost ? '更新社区发布' : look ? '保存修改' : '保存整套穿搭' }} →
           </button>
@@ -191,4 +217,14 @@ function submit() {
 .look-search { width: 100%; margin-bottom: 8px; padding: 10px; border: 2px solid var(--ink); font-size: 13px; }
 .look-footer { position: sticky; bottom: -20px; background: var(--panel); border-top: 2px solid var(--ink); padding: 12px 0; margin-top: 14px; z-index: 2; }
 .look-footer .modal-submit { margin: 0; flex: 1; justify-content: center; }
+.sync-choice h2 { margin: 10px 0; font-size: 21px; }
+.sync-choice p { font-size: 14px; line-height: 1.7; color: var(--muted); }
+.sync-choice > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 22px; }
+.sync-choice .text-button { margin-right: auto; }
+.look-footer > div { flex-wrap: wrap; }
+@media (max-width: 480px) {
+  .sync-choice > div { display: grid; grid-template-columns: 1fr; }
+  .sync-choice button { justify-content: center; }
+  .look-footer .modal-submit { flex-basis: 100%; }
+}
 </style>

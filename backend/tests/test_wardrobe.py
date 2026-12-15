@@ -101,6 +101,40 @@ class WardrobeTest(ApiFixture):
         self.assertEqual(b.get(PUBLIC).json()[0]["title"], "公开换装")
         self.assertEqual(a.get(O).json(), [edited])
 
+    def test_sync_is_optional_and_keeps_post_identity_reactions_and_visibility(self):
+        a, b = self.author, self.reader
+        private = a.post(O, json=LOOK).json()
+        path = f"{O}/{private['id']}"
+        post = a.post(path + "/publish").json()
+        public = f"{PUBLIC}/{post['id']}"
+        for kind in ("like", "favorite"):
+            b.put(public + "/reactions/" + kind).raise_for_status()
+        a.put(path, json=dict(LOOK, title="仅私人")).raise_for_status()
+        self.assertEqual(b.get(PUBLIC).json()[0]["title"], LOOK["title"])
+        data = dict(LOOK, title="新穿搭", syncPostId=post["id"])
+        self.assertEqual(a.put(path, json=dict(data, syncPostId=999)).status_code, 409)
+        self.assertEqual(b.put(path, json=data).status_code, 404)
+        self.assertEqual(a.get(path).json()["title"], "仅私人")
+        a.put(public + "/visibility", json={"withdrawn": True}).raise_for_status()
+        ids = [a.post(G, json=dict(SHIRT, name=name)).json()["id"] for name in ("新衣", "长裤")]
+        data.update(itemIds=ids, imageUrl="")
+        synced = a.put(path, json=data).json()
+        self.assertEqual(synced["serverId"], post["id"])
+        self.assertEqual(b.get(PUBLIC).json(), [])
+        hidden = a.get("/api/v1/community/me").json()["posts"][0]
+        self.assertTrue(hidden["withdrawn"])
+        self.assertEqual(hidden["title"], "新穿搭")
+        self.assertEqual(b.get(hidden["garments"][0]["imageUrl"]).status_code, 404)
+        a.put(public + "/visibility", json={"withdrawn": False}).raise_for_status()
+        a.put(path, json=dict(data, title="再次同步")).raise_for_status()
+        visible, = b.get(PUBLIC).json()
+        self.assertEqual(visible["id"], post["id"])
+        self.assertEqual(visible["title"], "再次同步")
+        self.assertEqual(visible["likes"], 1)
+        self.assertEqual(b.get("/api/v1/community/me").json()["favorites"], [post["id"]])
+        self.assertEqual(b.get(visible["garments"][0]["imageUrl"]).status_code, 200)
+        self.assertEqual(b.get(post["imageUrl"]).status_code, 404)
+
     def test_import_atomic_idempotent_and_private(self):
         a = self.author
         item = dict(SHIRT, id=1700000000000)

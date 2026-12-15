@@ -90,7 +90,7 @@ function remove(post: Outfit) {
     </div>
   </template>
   <div v-else class="page-heading">
-    <div><h1>穿搭广场<span class="heading-spark">✳</span></h1><p>点击头像浏览作者的公开穿搭，点击搭配图片查看详情和对比。</p></div>
+    <div><h1>穿搭广场<span class="heading-spark">✳</span></h1></div>
     <button class="outline-button" type="button" @click="emit('create')">＋ 发布穿搭</button>
   </div>
   <div class="browse-toolbar">
@@ -114,7 +114,8 @@ function remove(post: Outfit) {
         </span>
         <span><strong>{{ post.author }}</strong><small>{{ post.demo ? '示例用户' : post.withdrawn ? '已撤回 · 仅本人可见' : post.ownerId ? '创作者 #' + post.ownerId : '私人穿搭' }}</small></span>
       </button>
-      <button class="post-open" type="button" @click="emit('open', post)">
+      <button class="post-open" type="button" :aria-label="(tab === 'mine' ? '编辑穿搭：' : '查看穿搭：') + post.title"
+        @click="tab === 'mine' ? emit('edit', post) : emit('open', post)">
         <div class="post-outfit-images">
           <img v-if="post.imageUrl" class="outfit-cover-photo" :src="post.imageUrl" :alt="post.title" />
           <template v-else>
@@ -125,9 +126,9 @@ function remove(post: Outfit) {
           </template>
         </div>
         <div class="post-body">
-          <h2>{{ post.title }}</h2><p>{{ post.description || '打开查看整套穿搭与衣物标签。' }}</p>
+          <h2>{{ post.title }}</h2><p v-if="post.description">{{ post.description }}</p>
           <div class="post-tags"><span># {{ post.scene }}</span><span># {{ post.season }}</span><span v-if="post.color"># {{ post.color }}</span></div>
-          <span class="outfit-link">查看完整穿搭 →</span>
+
         </div>
       </button>
       <div v-if="tab === 'posts' && !authorId" class="post-actions">
@@ -135,9 +136,6 @@ function remove(post: Outfit) {
         <button :disabled="busy" @click="emit('edit', post)">编辑</button>
         <button :disabled="busy" @click="toggleVisibility(post)">{{ post.withdrawn ? '重新发布' : '撤回' }}</button>
         <button class="danger" :disabled="busy" @click="remove(post)">删除</button>
-      </div>
-      <div v-else-if="tab === 'mine' && !authorId" class="post-actions">
-        <button type="button" @click="emit('edit', post)">编辑穿搭</button>
       </div>
       <div v-else-if="post.ownerId" class="post-actions">
         <button :disabled="busy" :aria-pressed="active(post, 'like')" @click="react(post, 'like')">

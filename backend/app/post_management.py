@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.community import OutfitFields, PublicOutfit, public_outfit
+from app.community import OutfitFields, PublicOutfit, photo_urls, public_outfit
 from app.images import delete_image, read_public_photo, store_image
 from app.models import CommunityOutfit, Outfit, PostReaction, WithdrawnImage
 from app.wardrobe import DB, Look, Owner, outfit_view, owned, selected_items, set_look, snapshot
@@ -76,10 +76,6 @@ def edit_post(post_id: int, body: Look, db: DB, user: Owner):
     for url in old_urls - new_urls:
         delete_image(url)
     return public_outfit(row)
-
-
-def photo_urls(row: CommunityOutfit) -> set[str]:
-    return {url for url in [row.image_url, *(item.get("imageUrl") for item in row.garments)] if url}
 
 
 @router.put("/outfits/{post_id}/visibility", response_model=PublicOutfit)

@@ -4,12 +4,12 @@ from pathlib import Path
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.auth import cookie_name, current_user
 from app.database import get_db
-from app.images import image_response, image_url_prefix, store_image
+from app.images import delete_image, image_response, image_url_prefix, store_image
 from app.models import CommunityOutfit, Outfit, PostReaction, User, WithdrawnImage
 
 
@@ -95,7 +95,12 @@ def publish_outfit(body: OutfitInput, user: User = Depends(current_user), db: Se
     return save_public_copy(body, user, db)
 
 
-def save_public_copy(body: OutfitInput, user: User, db: Session, source: Outfit | None = None) -> PublicOutfit:
+def photo_urls(row: CommunityOutfit) -> set[str]:
+    return {url for url in [row.image_url, *(item.get("imageUrl") for item in row.garments)] if url}
+
+
+def save_public_copy(body: OutfitInput, user: User, db: Session, source: Outfit | None = None,
+                     *, target: CommunityOutfit | None = None) -> PublicOutfit:
     if not body.imageUrl and len(body.garments) < 2:
         raise HTTPException(status_code=422, detail="请上传整套照片，或至少标注两件衣物")
     created_files: list[Path] = []
@@ -106,17 +111,15 @@ def save_public_copy(body: OutfitInput, user: User, db: Session, source: Outfit 
             item = garment.model_dump()
             item["imageUrl"] = store_image(garment.imageUrl, created_files)
             garments.append(item)
-        outfit = CommunityOutfit(
-            user_id=user.id,
-            title=body.title,
-            scene=body.scene,
-            season=body.season,
-            color=body.color,
-            style=body.style,
-            description=body.description,
-            image_url=image_url,
-            garments=garments,
-        )
+        outfit = target or CommunityOutfit(user_id=user.id)
+        old_urls = photo_urls(target) if target else set()
+        for field, value in body.model_dump(exclude={"imageUrl", "garments"}).items():
+            setattr(outfit, field, value)
+        outfit.image_url = image_url
+        outfit.garments = garments
+        if target and target.withdrawn:
+            db.execute(delete(WithdrawnImage).where(WithdrawnImage.post_id == target.id))
+            db.add_all(WithdrawnImage(url=url, post_id=target.id) for url in photo_urls(target))
         db.add(outfit)
         if source is not None:
             db.flush()
@@ -131,6 +134,8 @@ def save_public_copy(body: OutfitInput, user: User, db: Session, source: Outfit 
         for path in created_files:
             path.unlink(missing_ok=True)
         raise
+    for url in old_urls:
+        delete_image(url)
     return public_outfit(outfit)
 
 

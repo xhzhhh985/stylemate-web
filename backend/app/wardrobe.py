@@ -31,6 +31,10 @@ class Look(OutfitFields):
     itemIds: list[int] | None = Field(default=None, max_length=12)
 
 
+class LookUpdate(Look):
+    syncPostId: int | None = Field(default=None, gt=0)
+
+
 class OldLook(OutfitFields):
     garments: list[GarmentInput] = Field(default_factory=list)
     id: int
@@ -160,7 +164,7 @@ def selected_items(db, user, ids, originals):
             yield owned(db, Garment, user, key)
 
 
-def save_look(db, user, row, body):
+def save_look(db, user, row, body, target=None):
     if body.itemIds is not None:
         originals = {item.snapshot["id"]: item for item in row.items}
         items = []
@@ -173,7 +177,11 @@ def save_look(db, user, row, body):
         row.items = items
     set_look(row, body)
     db.add(row)
-    db.commit()
+    if target is None:
+        db.commit()
+    else:
+        # Both updates share one database transaction and one public file cleanup path.
+        save_public_copy(public_payload(row), user, db, target=target)
     return outfit_view(row, user)
 
 
@@ -194,8 +202,14 @@ def add_outfit(body: Look, db: DB, user: Owner):
 
 
 @router.put("/outfits/{record_id}")
-def edit_outfit(record_id: int, body: Look, db: DB, user: Owner):
-    return save_look(db, user, owned(db, Outfit, user, record_id), body)
+def edit_outfit(record_id: int, body: LookUpdate, db: DB, user: Owner):
+    row = owned(db, Outfit, user, record_id)
+    target = None
+    if body.syncPostId is not None:
+        if row.post_id != body.syncPostId:
+            raise HTTPException(409, "关联发布已改变，请刷新后重试或仅保存私人穿搭")
+        target = owned(db, CommunityOutfit, user, row.post_id)
+    return save_look(db, user, row, body, target)
 
 
 @router.delete("/outfits/{record_id}", status_code=204)
@@ -209,12 +223,15 @@ def publish(record_id: int, db: DB, user: Owner):
     row = owned(db, Outfit, user, record_id)
     if row.post_id is not None:
         raise HTTPException(409, "这套穿搭已发布")
+    return save_public_copy(public_payload(row), user, db, row)
+
+
+def public_payload(row: Outfit) -> OutfitInput:
     if len(row.items) > 12:
         raise HTTPException(422, "社区穿搭最多支持 12 件衣物，请先调整私人穿搭")
-    body = OutfitInput(**row.details, imageUrl=row.photo, garments=[
+    return OutfitInput(**row.details, imageUrl=row.photo, garments=[
         GarmentInput(**item.snapshot, imageUrl=item.photo) for item in row.items
     ])
-    return save_public_copy(body, user, db, row)
 
 
 @router.post("/wardrobe/import")
