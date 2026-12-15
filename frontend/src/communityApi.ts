@@ -86,10 +86,11 @@ export function fromCommunityPost(post: CommunityPost): Outfit {
 
 export type FeedPage = { items: Outfit[]; total: number; hasMore: boolean }
 export async function fetchFeed(
-  filters?: Filters, q = '', author?: number, favorites = false, cursor?: Outfit, signal?: AbortSignal,
+  filters?: Filters, q = '', author?: number, favorites = false, cursor?: Outfit, signal?: AbortSignal, following = false,
 ): Promise<FeedPage> {
   const params = new URLSearchParams({ limit: '20', q, ...filters })
   if (author) params.set('author', String(author))
+  if (following) params.set('following', 'true')
   if (favorites) params.set('favorites', 'true')
   if (cursor) {
     params.set('before', String(cursor.serverId))

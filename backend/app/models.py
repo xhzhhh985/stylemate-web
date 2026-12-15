@@ -123,3 +123,14 @@ class PostComment(Base):
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("post_comments.id", ondelete="SET NULL"))
     body: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.current_timestamp())
+
+
+class Follow(Base):
+    __tablename__ = "follows"
+    __table_args__ = (
+        CheckConstraint("follower_id <> author_id", name="ck_follow_not_self"),
+        Index("ix_follows_author", "author_id", "follower_id"),
+    )
+
+    follower_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)

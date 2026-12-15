@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.auth import cookie_name, current_user
 from app.community import PublicOutfit, public_outfit
 from app.database import get_db
-from app.models import CommunityOutfit as Post, PostReaction, User, UserProfile
+from app.models import CommunityOutfit as Post, Follow, PostReaction, User, UserProfile
 
 router = APIRouter(prefix="/api/v1/community", tags=["community"])
 
@@ -36,7 +36,7 @@ def feed(
     q: str = Query("", max_length=100),
     style: str = "", season: str = "", color: str = "", category: str = "",
     sort: Literal["latest", "likes"] = "latest",
-    author: int | None = None, favorites: bool = False,
+    author: int | None = None, favorites: bool = False, following: bool = False,
     before: int | None = Query(None, gt=0), beforeLikes: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=50),
     token: str | None = Cookie(None, alias=cookie_name),
@@ -45,8 +45,13 @@ def feed(
     filters = [Post.withdrawn.is_(False)]
     if author is not None:
         filters.append(Post.user_id == author)
-    if favorites:
+    if following or favorites:
         user = current_user(token, db)
+    if following:
+        filters.append(Post.user_id.in_(select(Follow.author_id).join(
+            User, User.id == Follow.author_id
+        ).where(Follow.follower_id == user.id, User.is_active.is_(True))))
+    if favorites:
         filters.append(Post.id.in_(select(PostReaction.post_id).where(
             PostReaction.user_id == user.id, PostReaction.kind == "favorite"
         )))

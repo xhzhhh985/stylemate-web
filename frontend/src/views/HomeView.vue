@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import OutfitEditor from '../components/OutfitEditor.vue'
+import CreatorProfile from '../components/CreatorProfile.vue'
 import CommunityPanel from '../components/CommunityPanel.vue'
 import type { Category, Garment, Outfit, BrowseTab, LookDraft } from '../outfitTypes'
 import GarmentArt from '../components/GarmentArt.vue'
@@ -242,9 +243,9 @@ async function refreshCommunity() {
   }
 }
 
-function openCollection(tab: BrowseTab) {
+function openCollection(tab: BrowseTab, author?: number) {
   browseTab.value = tab
-  authorId.value = undefined
+  authorId.value = author
   communitySearch.value = ''
   navigate('community')
 }
@@ -833,6 +834,8 @@ function chooseWardrobePhoto(event: Event) {
               <div class="profile-identity"><div class="profile-avatar"><img v-if="authUser?.avatarUrl" :src="authUser.avatarUrl" :alt="`${displayName}的头像`" /><span v-else>{{ displayName[0] }}</span></div><div><h2>{{ displayName }}</h2><p>{{ authUser ? `账号 @${authUser.username}` : '游客演示' }}</p></div><span class="private-badge">私人空间</span></div>
               <div v-if="authUser" class="profile-avatar-actions"><label class="outline-button avatar-upload" :class="{ disabled: avatarPending }"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" :disabled="avatarPending" @change="chooseAvatar" />{{ avatarPending ? '处理中…' : authUser.avatarUrl ? '更换头像' : '上传头像' }}</label><button v-if="authUser.avatarUrl" class="outline-button" type="button" :disabled="avatarPending" @click="clearAvatar">移除头像</button><small>PNG、JPEG、WebP 或 GIF，1 MB 以内。头像会显示在社区作者旁。</small></div>
               <p v-else class="profile-avatar-hint">登录后可以上传自己的头像。</p>
+              <CreatorProfile v-if="authUser" :key="authUser.id" mode="account" :author-id="authUser.id"
+                :viewer="authUser.id" @visit="openCollection('community', $event)" />
               <div class="profile-details"><div v-if="authUser"><span>用户名</span><strong>{{ authUser.username }}</strong></div><div><span>昵称</span><strong>{{ displayName }}</strong></div><div><span>偏好风格</span><strong>休闲 · 通勤 · 简约</strong></div><div><span>身高 / 体重</span><strong>仅本人可见</strong></div></div>
               <div v-if="authUser" class="collection-links">
                 <button v-for="link in collectionLinks" :key="link.tab" type="button" @click="openCollection(link.tab)">
@@ -842,7 +845,7 @@ function chooseWardrobePhoto(event: Event) {
               <form class="profile-name-form" @submit.prevent="saveDisplayName"><label for="display-name">设置社区显示昵称</label><div><input id="display-name" v-model="nameDraft" maxlength="30" placeholder="输入昵称" /><button class="outline-button" type="submit">保存昵称</button></div><small>{{ authUser ? '账号昵称保存在后端数据库' : '游客昵称只保存在当前浏览器' }}</small></form>
               <button v-if="authUser" class="outline-button profile-logout" type="button" :disabled="pending || publishingId !== null || loadingWardrobe" @click="signOut">退出登录</button><button v-else class="outline-button profile-logout" type="button" @click="openAuth('login')">登录 / 注册</button>
             </section>
-            <aside class="privacy-card"><span>关于隐私</span><h3>你的资料，<br />由你决定分享多少。</h3><p>登录后衣橱随账号保存。只有主动发布的穿搭副本和公开资料对其他用户可见。</p><div class="privacy-line"><span>✓</span> 社区显示昵称</div><div class="privacy-line"><span>✓</span> 私人穿搭不会出现在社区标签</div></aside>
+            <aside class="privacy-card"><span>关于隐私</span><h3>你的资料，<br />由你决定分享多少。</h3><p>登录后衣橱随账号保存。公开主页显示昵称、头像、公开穿搭和互动数量。关注和粉丝名单仅在自己的资料页显示。</p><div class="privacy-line"><span>✓</span> 社区显示昵称</div><div class="privacy-line"><span>✓</span> 私人穿搭不会出现在社区标签</div></aside>
           </div>
         </template>
         </template>

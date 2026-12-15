@@ -6,6 +6,7 @@ import { wardrobeRequest } from '../wardrobeApi'
 import { fetchFeed, type FeedPage } from '../communityApi'
 import { defaults, filterLocal } from '../discovery'
 import DiscoveryFilters from './DiscoveryFilters.vue'
+import CreatorProfile from './CreatorProfile.vue'
 import PostComments from './PostComments.vue'
 import LookCard from './LookCard.vue'
 import LookDetail from './LookDetail.vue'
@@ -34,7 +35,8 @@ const busy = ref(false)
 const failure = ref('')
 const filters = ref(defaults())
 const detail = ref<Outfit>()
-const visiting = ref<Outfit>()
+const socialVersion = ref(0)
+let previous: { filters: ReturnType<typeof defaults>; search: string } | undefined
 const rows = ref<Outfit[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -42,16 +44,18 @@ const hasMore = ref(false)
 const sentinel = ref<HTMLElement>()
 const loadError = ref('')
 const local = computed(() => !authorId.value && (tab.value === 'mine' || tab.value === 'posts'))
-const locked = computed(() => !props.user && (tab.value === 'posts' || tab.value === 'favorites'))
+const following = computed(() => !authorId.value && tab.value === 'following')
+const locked = computed(() => !props.user && !authorId.value && ['posts', 'favorites', 'following'].includes(tab.value))
 const demos = computed(() => props.user ? [] : props.community.filter(p => p.demo))
 const tabs = computed(() => [
   { id: 'community', title: '社区穿搭', count: (props.first?.total ?? 0) + demos.value.length, empty: '还没有公开穿搭。' },
+  { id: 'following', title: '关注动态', count: undefined, empty: '这里还没有动态，关注作者后就能看到他们的公开穿搭。' },
   { id: 'mine', title: '我的穿搭', count: props.mine.length, empty: '先在衣橱中保存一套穿搭。' },
   { id: 'posts', title: '我的发布', count: props.posts.length, empty: '发布后，穿搭就会显示在这里。' },
   { id: 'favorites', title: '我的收藏', count: props.favorites.length, empty: '收藏喜欢的穿搭后在这里查看。' },
 ] as const)
 const current = computed(() => tabs.value.find(t => t.id === tab.value)!)
-const author = computed(() => visiting.value ?? rows.value[0] ?? props.community.find(p => p.ownerId === authorId.value))
+
 const visible = computed(() => {
   if (local.value) return filterLocal(tab.value === 'mine' ? props.mine : props.posts, search.value, filters.value)
   const feed = tab.value === 'favorites' && !authorId.value
@@ -62,6 +66,7 @@ const visible = computed(() => {
 const saved = (post: Outfit) => props.mine.some(o => o.serverId === post.serverId)
 const active = (post: Outfit, kind: 'like' | 'favorite') =>
   (kind === 'like' ? props.likes : props.favorites).includes(post.serverId!)
+const hasFilters = computed(() => !!(search.value.trim() || filters.value.style || filters.value.season || filters.value.category || filters.value.color))
 const unfiltered = computed(() => !authorId.value && tab.value === 'community' && !search.value.trim()
   && JSON.stringify(filters.value) === JSON.stringify(defaults()))
 let request: AbortController | undefined
@@ -83,7 +88,7 @@ async function load() {
   loadError.value = ''
   try {
     const page = await fetchFeed(filters.value, search.value.trim(), authorId.value,
-      tab.value === 'favorites' && !authorId.value, cursor, controller.signal)
+      tab.value === 'favorites' && !authorId.value, cursor, controller.signal, following.value)
     if (!controller.signal.aborted) accept(page)
   } catch {
     if (!controller.signal.aborted) loadError.value = '加载穿搭失败，请重试。'
@@ -91,7 +96,7 @@ async function load() {
     if (!controller.signal.aborted) loading.value = false
   }
 }
-watch([tab, authorId, search, () => JSON.stringify(filters.value), () => props.first], (_, __, cleanup) => {
+watch([tab, authorId, search, () => following.value ? socialVersion.value : 0, () => JSON.stringify(filters.value), () => props.first], (_, __, cleanup) => {
   request?.abort()
   rows.value = []
   cursor = undefined
@@ -122,19 +127,25 @@ function open(post: Outfit) {
   if (tab.value === 'mine' && !authorId.value) emit('edit', post)
   else detail.value = post
 }
+function leaveAuthor() {
+  filters.value = previous?.filters ?? defaults()
+  search.value = previous?.search ?? ''
+  authorId.value = undefined
+  previous = undefined
+}
 function switchTab(id: BrowseTab) {
+  previous = undefined
   filters.value = defaults()
-  visiting.value = undefined
   tab.value = id
   search.value = ''
   authorId.value = undefined
 }
-function visit(post: Outfit) {
-  if (!post.ownerId) return
+function visit(id?: number) {
+  if (!id) return
   detail.value = undefined
-  visiting.value = post
+  if (!authorId.value) previous = { filters: { ...filters.value }, search: search.value }
   filters.value = defaults()
-  authorId.value = post.ownerId
+  authorId.value = id
   search.value = ''
   window.scrollTo(0, 0)
 }
@@ -146,6 +157,7 @@ async function change(post: Outfit, suffix: string, method: string, body?: unkno
   try {
     await wardrobeRequest(props.user.id, 'community/outfits/' + post.serverId + suffix, method, body)
     if (suffix.startsWith('/reactions/')) {
+      if (authorId.value && suffix.endsWith('/like')) socialVersion.value++
       emit('reaction', post, suffix.endsWith('/like') ? 'like' : 'favorite', method === 'PUT')
     } else if (suffix === '/save' || !suffix && method === 'DELETE') emit('reload')
     else emit('refresh')
@@ -172,13 +184,10 @@ function remove(post: Outfit) {
 <template>
   <div class="eyebrow">STYLE COMMUNITY · 整套穿搭</div>
   <template v-if="authorId">
-    <button class="compare-back" type="button" @click="authorId = undefined">← 返回{{ current.title }}</button>
-    <div class="page-heading">
-      <div class="author-heading">
-        <span class="profile-avatar"><img v-if="author?.authorAvatarUrl" :src="author.authorAvatarUrl" alt="" /><span v-else>{{ author?.author[0] }}</span></span>
-        <div><h1>{{ author?.author ?? '作者主页' }}</h1><p>创作者 #{{ authorId }} · {{ total }} 套匹配穿搭</p></div>
-      </div>
-    </div>
+    <button class="compare-back" type="button" @click="leaveAuthor">← 返回{{ current.title }}</button>
+    <CreatorProfile :key="authorId + '-' + socialVersion" mode="page" :author-id="authorId"
+      :viewer="user?.id" @login="emit('login')" />
+    <span v-if="!loading && !loadError">{{ total }} 套匹配穿搭</span>
   </template>
   <div v-else class="page-heading">
     <div><h1>穿搭广场<span class="heading-spark">✳</span></h1></div>
@@ -188,7 +197,7 @@ function remove(post: Outfit) {
     <div v-if="!authorId" class="browse-tabs" aria-label="穿搭分类">
       <button v-for="entry in tabs" :key="entry.id" type="button" :aria-pressed="tab === entry.id"
         :class="{ active: tab === entry.id }" @click="switchTab(entry.id)">
-        {{ entry.title }} <span>{{ entry.count }}</span>
+        {{ entry.title }} <span v-if="entry.count !== undefined">{{ entry.count }}</span>
       </button>
     </div>
     <label class="search-box browse-search"><span>⌕</span><input v-model="search" maxlength="100" placeholder="搜索名称、作者、颜色或季节" aria-label="搜索穿搭关键词" /></label>
@@ -199,7 +208,7 @@ function remove(post: Outfit) {
   <div v-if="locked" class="empty-state"><h3>登录后查看{{ current.title }}</h3><button class="outline-button" @click="emit('login')">登录 / 注册</button></div>
   <div v-else-if="visible.length" class="waterfall">
     <LookCard v-for="post in visible" :key="post.id" :post="post" :personal="tab === 'mine' && !authorId"
-      :avatar="post.authorAvatarUrl || (!post.ownerId ? user?.avatarUrl : null)" @open="open(post)" @author="visit(post)">
+      :avatar="post.authorAvatarUrl || (!post.ownerId ? user?.avatarUrl : null)" @open="open(post)" @author="visit(post.ownerId)">
       <template #reactions>
         <PostReactions v-if="post.ownerId && !post.withdrawn && (tab !== 'posts' || authorId)"
           :liked="active(post,'like')" :favorite="active(post,'favorite')" :count="post.likes ?? 0"
@@ -214,18 +223,24 @@ function remove(post: Outfit) {
     </LookCard>
   </div>
   <div v-else-if="!loading && !loadError" class="empty-state">
-    <h3>{{ search.trim() || authorId || !local && !unfiltered && tab !== 'favorites' ? '没有找到匹配的穿搭' : current.empty }}</h3>
-    <button v-if="!locked" class="text-button" @click="switchTab(tab)">重置筛选</button>
+    <h3>{{ hasFilters ? '没有找到匹配的穿搭' : authorId ? '这位作者还没有公开穿搭。' : current.empty }}</h3>
+    <button v-if="following && !hasFilters"
+      class="text-button" @click="switchTab('community')">发现穿搭 →</button>
+    <button v-else-if="hasFilters" class="text-button" @click="filters = defaults(); search = ''">重置筛选</button>
   </div>
   <div v-if="!local && !locked" ref="sentinel" class="feed-end" role="status">
     <span v-if="loading">加载中…</span>
     <button v-else-if="loadError || hasMore" class="text-button" @click="load">{{ loadError || '加载更多' }}</button>
   </div>
-  <LookDetail v-if="detail && !paused" :post="detail" @close="detail = undefined" @author="visit(detail)"
+  <LookDetail v-if="detail && !paused" :post="detail" @close="detail = undefined" @author="visit(detail.ownerId)"
     @tag="byTag" @compare="emit('open', detail)">
+    <template #follow>
+      <CreatorProfile v-if="detail.ownerId && detail.ownerId !== user?.id" :author-id="detail.ownerId"
+        :viewer="user?.id" mode="detail" @changed="socialVersion++" @login="detail = undefined; emit('login')" />
+    </template>
     <template #comments>
       <PostComments v-if="detail.serverId && detail.ownerId && !detail.withdrawn" :key="detail.serverId"
-        :post-id="detail.serverId" :owner-id="detail.ownerId" :user-id="user?.id"
+        @visit="visit" :post-id="detail.serverId" :owner-id="detail.ownerId" :user-id="user?.id"
         @login="detail = undefined; emit('login')" />
     </template>
     <PostReactions v-if="detail.ownerId && !detail.withdrawn" full :liked="active(detail,'like')"
@@ -245,6 +260,12 @@ function remove(post: Outfit) {
 .feed-end { text-align: center; font-size: 12px; }
 @media(max-width:1280px) { .waterfall { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media(max-width:1024px) { .waterfall { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 12px; } }
+@media(max-width:620px) {
+  .browse-tabs { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .browse-tabs button { grid-column: span 2; padding: 9px 2px; }
+  .browse-tabs button:nth-child(-n+2) { grid-column: span 3; }
+  .browse-tabs span { margin-left: 1px; }
+}
 @media(max-width:520px) {
   .waterfall { column-gap: 9px; }
   .post-actions { padding: 6px; gap: 4px 8px; }

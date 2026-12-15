@@ -15,7 +15,7 @@ type Entry = {
 type Page = { items: Entry[]; total: number; hasMore: boolean }
 type Thread = { items: Entry[]; more: boolean }
 const props = defineProps<{ postId: number; ownerId: number; userId?: number }>()
-defineEmits<{ login: [] }>()
+defineEmits<{ login: []; visit: [id: number] }>()
 const path = 'community/outfits/' + props.postId + '/comments'
 const roots = ref<Thread>({ items: [], more: false })
 const replies = ref<Record<number, Thread>>({})
@@ -133,7 +133,7 @@ onMounted(() => run(() => load()))
           :disabled="busy" @click="run(() => load(root.id, true))">↑ 查看更早的回复</button>
         <div :id="'comment-' + entry.id" class="comment" :class="{ nested: entry !== root }">
           <template v-if="entry.body">
-            <span class="avatar"><img v-if="entry.avatar" :src="entry.avatar" alt="" loading="lazy" /><template v-else>{{ entry.author?.[0] }}</template></span>
+            <button v-if="entry.authorId" type="button" class="avatar" :aria-label="'查看' + entry.author + '的主页'" @click="$emit('visit', entry.authorId)"><img v-if="entry.avatar" :src="entry.avatar" alt="" loading="lazy" /><template v-else>{{ entry.author?.[0] }}</template></button>
             <div class="message">
               <strong>{{ entry.author }}</strong><small v-if="entry.authorId === ownerId">作者</small>
               <p><span v-if="entry.replyTo">回复 {{ entry.replyTo }}　</span>{{ entry.body }}</p>
@@ -179,7 +179,7 @@ textarea { width: 100%; display: block; border: 0; padding: 2px; background: tra
 article { border-bottom: 1px solid #1112; padding: 6px 0; }
 .comment { align-items: flex-start; padding-top: 10px; scroll-margin-block: 68px; }
 .nested,.thread,.earlier { margin-left: 38px; }
-.avatar { display: grid; place-items: center; width: 28px; height: 28px; flex: none; background: var(--soft); border: 1px solid; }
+.avatar { padding: 0; overflow: hidden; display: grid; place-items: center; width: 28px; height: 28px; flex: none; background: var(--soft); border: 1px solid; }
 .avatar img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .message { flex: 1; min-width: 0; }
 .message p { margin: 4px 0; white-space: pre-wrap; font-size: 14px; }

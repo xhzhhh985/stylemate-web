@@ -39,10 +39,13 @@ function inspect(g: Garment) {
       </div>
       <div class="story">
         <div class="copy">
+          <div class="by-author">
           <button class="author-line" type="button" :disabled="!post.ownerId" @click="emit('author')">
             <span class="author-avatar"><img v-if="post.authorAvatarUrl" :src="post.authorAvatarUrl" alt=""/><span v-else>{{ post.author[0] }}</span></span>
             <strong>{{ post.author }}</strong><small v-if="post.ownerId">#{{ post.ownerId }}</small>
           </button>
+          <slot name="follow" />
+          </div>
           <h2 id="detail-title">{{ post.title }}</h2>
           <p v-if="post.description">{{ post.description }}</p>
           <div class="tags">
@@ -74,7 +77,9 @@ dialog::backdrop { background: #171410ad; }
 .story { display: flex; flex-direction: column; min-height: 0; }
 .copy { padding: 24px; overflow: auto; flex: 1; overflow-wrap: anywhere; }
 .author-line,.piece,footer,.tags { display: flex; align-items: center; gap: 10px; }
-.author-line { padding-right: 30px; text-align: left; }
+.by-author { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding-right: 32px; }
+.author-line { text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.author-line .author-avatar { flex: none; }
 h2 { margin: 24px 0 10px; font-size: 24px; line-height: 1.3; }
 h3 { font-size: 14px; border-top: 1px solid; padding-top: 16px; margin: 22px 0 8px; }
 p { white-space: pre-wrap; font-size: 14px; line-height: 1.85; color: var(--muted); }

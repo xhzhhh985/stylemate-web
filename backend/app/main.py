@@ -5,6 +5,7 @@ from app.community import router as community_router
 from app.comments import router as comments_router
 from app.discovery import router as discovery_router
 from app.post_management import router as management_router
+from app.social import router as social_router
 from app.wardrobe import router as wardrobe_router
 
 app = FastAPI(
@@ -17,6 +18,7 @@ app.include_router(comments_router)
 app.include_router(discovery_router)
 app.include_router(management_router)
 app.include_router(wardrobe_router)
+app.include_router(social_router)
 
 
 @app.get("/api/v1/health", tags=["health"])
