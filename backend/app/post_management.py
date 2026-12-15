@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.community import OutfitFields, PublicOutfit, photo_urls, posts_with_likes, public_outfit
 from app.images import delete_image, read_public_photo, store_image
-from app.models import CommunityOutfit, Outfit, PostReaction, WithdrawnImage
+from app.models import CommunityOutfit, Outfit, PostComment, PostReaction, WithdrawnImage
 from app.wardrobe import DB, Look, Owner, outfit_view, owned, selected_items, set_look, snapshot
 
 router = APIRouter(prefix="/api/v1/community", tags=["community"])
@@ -97,6 +97,7 @@ def delete_post(post_id: int, db: DB, user: Owner):
     row = owned(db, CommunityOutfit, user, post_id)
     photos = photo_urls(row)
     db.execute(update(Outfit).where(Outfit.post_id == post_id).values(post_id=None))
+    db.execute(delete(PostComment).where(PostComment.post_id == post_id))
     db.execute(delete(PostReaction).where(PostReaction.post_id == post_id))
     db.execute(delete(WithdrawnImage).where(WithdrawnImage.post_id == post_id))
     db.delete(row)

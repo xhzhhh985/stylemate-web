@@ -6,6 +6,7 @@ import { wardrobeRequest } from '../wardrobeApi'
 import { fetchFeed, type FeedPage } from '../communityApi'
 import { defaults, filterLocal } from '../discovery'
 import DiscoveryFilters from './DiscoveryFilters.vue'
+import PostComments from './PostComments.vue'
 import LookCard from './LookCard.vue'
 import LookDetail from './LookDetail.vue'
 import PostReactions from './PostReactions.vue'
@@ -163,7 +164,7 @@ function toggleVisibility(post: Outfit) {
 }
 function remove(post: Outfit) {
   const note = saved(post) ? '私人穿搭会保留。' : '你没有关联的私人副本，建议先保存到我的穿搭。'
-  if (window.confirm('永久删除发布《' + post.title + '》和相关点赞、收藏？' + note))
+  if (window.confirm('永久删除发布《' + post.title + '》和相关评论、回复、点赞、收藏？' + note))
     void change(post, '', 'DELETE', undefined, '已删除社区发布')
 }
 </script>
@@ -222,6 +223,11 @@ function remove(post: Outfit) {
   </div>
   <LookDetail v-if="detail && !paused" :post="detail" @close="detail = undefined" @author="visit(detail)"
     @tag="byTag" @compare="emit('open', detail)">
+    <template #comments>
+      <PostComments v-if="detail.serverId && detail.ownerId && !detail.withdrawn" :key="detail.serverId"
+        :post-id="detail.serverId" :owner-id="detail.ownerId" :user-id="user?.id"
+        @login="detail = undefined; emit('login')" />
+    </template>
     <PostReactions v-if="detail.ownerId && !detail.withdrawn" full :liked="active(detail,'like')"
       :favorite="active(detail,'favorite')" :count="detail.likes ?? 0" :busy="busy" @react="react(detail, $event)" />
     <span v-if="failure" role="alert">{{ failure }}</span>
