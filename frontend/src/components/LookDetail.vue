@@ -8,7 +8,12 @@ const props = defineProps<{ post: Outfit }>()
 const emit = defineEmits<{ close: []; author: []; tag: [value: string]; compare: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const item = ref<Garment>()
-const tags = computed(() => [...new Set([props.post.scene, props.post.season, props.post.style, props.post.color]
+const index = ref(0)
+const photos = computed(() => [props.post.imageUrl, ...(props.post.gallery ?? [])].filter((url): url is string => !!url))
+function step(delta: number) {
+  if (photos.value.length > 1) index.value = (index.value + delta + photos.value.length) % photos.value.length
+}
+const tags = computed(() => [...new Set([...(props.post.tags ?? []), props.post.scene, props.post.season, props.post.style, props.post.color]
   .filter((value): value is string => !!value))])
 const overflow = document.documentElement.style.overflow
 onMounted(() => {
@@ -34,6 +39,12 @@ function inspect(g: Garment) {
           <img v-if="item.imageUrl" :src="item.imageUrl" :alt="item.name" />
           <GarmentArt v-else :category="item.category" :color="item.tone" />
           <button class="outline-button reset" @click="item = undefined">← 查看整套</button>
+        </template>
+        <template v-else-if="photos.length > 1">
+          <img :src="photos[index]" :alt="post.title + ' · ' + (index+1)" />
+          <div class="slides"><button aria-label="上一张" @click="step(-1)">←</button>
+            <span aria-live="polite">{{ index + 1 }} / {{ photos.length }}</span>
+            <button aria-label="下一张" @click="step(1)">→</button></div>
         </template>
         <LookCover v-else :post="post" large />
       </div>
@@ -67,6 +78,8 @@ function inspect(g: Garment) {
   </dialog>
 </template>
 <style scoped>
+.slides { display: flex; align-items: center; background: var(--panel); border: 1px solid; gap: 8px; font-size: 12px; position: absolute; bottom: 12px; }
+.slides button { font-size: 18px; padding: 6px 12px; }
 dialog { width: min(1000px,94vw); max-width: none; max-height: none; border: 0; padding: 0; background: var(--panel); color: var(--ink); overscroll-behavior: contain; }
 dialog::backdrop { background: #171410ad; }
 .spread { display: grid; grid-template-columns: 55% 45%; height: min(740px,88dvh); border: 2px solid var(--ink); }

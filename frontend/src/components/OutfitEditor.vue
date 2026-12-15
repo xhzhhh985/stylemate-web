@@ -21,6 +21,7 @@ const draft = ref<LookDraft>({
   title: look?.title ?? '', scene: look?.scene ?? '', season: look?.season ?? '春',
   color: look ? look.color ?? '' : '绿', style: look ? look.style ?? '' : '休闲',
   description: look?.description ?? '', imageUrl: look?.imageUrl ?? '',
+  gallery: [...(look?.gallery ?? [])], tags: [...(look?.tags ?? [])],
   garments: [...(look?.garments ?? [])], published: props.publish,
 })
 
@@ -65,26 +66,45 @@ function choose(item: Garment) {
     message.value = ''
   }
 }
-function choosePhoto(event: Event) {
+const topicText = ref(draft.value.tags?.join(' ') ?? '')
+const photos = computed(() => [draft.value.imageUrl, ...(draft.value.gallery ?? [])].filter(Boolean))
+function setPhotos(urls: string[]) {
+  draft.value.imageUrl = urls[0] ?? ''
+  draft.value.gallery = urls.slice(1)
+}
+async function choosePhoto(event: Event) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
+  const files = Array.from(input.files ?? [])
   input.value = ''
-  if (!file) return
-  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 1024 * 1024) {
-    message.value = '请选择 1 MB 以内的 PNG、JPEG、WebP 或 GIF 图片。'
+  if (!files.length) return
+  if (files.length + photos.value.length > 9) {
+    message.value = '每套最多 9 张照片。'
     return
   }
-  const reader = new FileReader()
+  if (files.some(file => !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 1024 * 1024)) {
+    message.value = '请选择每张 1 MB 以内的 PNG、JPEG、WebP 或 GIF 图片。'
+    return
+  }
   reading.value = true
   message.value = ''
-  reader.onload = () => { if (typeof reader.result === 'string') draft.value.imageUrl = reader.result }
-  reader.onerror = () => { message.value = '图片读取失败，请重新选择。' }
-  reader.onloadend = () => { reading.value = false }
-  reader.readAsDataURL(file)
+  try {
+    const added = await Promise.all(files.map(file => new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = reject
+      reader.readAsDataURL(file)
+    })))
+    setPhotos([...photos.value, ...added])
+  } catch {
+    message.value = '图片读取失败，请重新选择。'
+  } finally { reading.value = false }
 }
 function submit() {
   if (reading.value || props.pending) return
-  if (!draft.value.title.trim()) message.value = '请填写穿搭名称。'
+  const tags = [...new Set(topicText.value.split(/[\s#，,、]+/).filter(Boolean))]
+  draft.value.tags = tags
+  if (tags.length > 5 || tags.some(t => [...t].length > 20)) message.value = '最多 5 个话题，每个不超过 20 字。'
+  else if (!draft.value.title.trim()) message.value = '请填写穿搭名称。'
   else if (target.value) message.value = '请选择替换单品，或取消更换。'
   else if (!draft.value.imageUrl && selected.value.length < 2) message.value = '请上传整套照片，或至少选择两件单品。'
   else {
@@ -127,10 +147,14 @@ function submit() {
         <label>风格<input v-model="draft.style" list="look-styles" maxlength="30" placeholder="选择或输入风格" /></label>
         <datalist id="look-styles"><option v-for="style in ['休闲','通勤','运动','简约','复古','甜美','正式']" :key="style">{{ style }}</option></datalist>
         <label class="full">搭配说明<textarea v-model="draft.description" maxlength="300" placeholder="介绍这套搭配的思路"></textarea></label>
-        <label class="full">整套照片（可选，1 MB 以内）<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" :disabled="reading" @change="choosePhoto" /></label>
-        <div v-if="draft.imageUrl" class="full cover-row">
-          <div class="form-photo-preview"><img :src="draft.imageUrl" alt="整套照片预览" /></div>
-          <button type="button" class="text-button" @click="draft.imageUrl = ''">移除照片，显示单品拼图</button>
+        <label class="full">话题（最多 5 个）<input v-model="topicText" maxlength="110" placeholder="#通勤穿搭 #周末散步，空格分开" /></label>
+        <label class="full">整套照片 · {{ photos.length }}/9（每张最多 1 MB）<input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" :disabled="reading || photos.length >= 9" @change="choosePhoto" /></label>
+        <div v-if="photos.length" class="full gallery">
+          <div v-for="(url, i) in photos" :key="i">
+            <img :src="url" :alt="'穿搭照片 ' + (i+1)" />
+            <button type="button" :disabled="!i || reading" @click="setPhotos([url,...photos.filter((_, n) => n !== i)])">{{ i ? '设为封面' : '✓ 封面' }}</button>
+            <button type="button" :disabled="reading" @click="setPhotos(photos.filter((_, n) => n !== i))">移除</button>
+          </div>
         </div>
       </div>
       <h3 class="outfit-picker-label">当前单品 · {{ selected.length }} 件</h3>
@@ -168,6 +192,10 @@ function submit() {
 </template>
 
 <style scoped>
+.gallery { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(112px,1fr)); }
+.gallery img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--soft); }
+.gallery button { padding: 6px; font-size: 12px; }
+.gallery button:first-of-type { color: var(--danger); }
 .modal-backdrop { grid-template-columns: minmax(0, 1fr); }
 .outfit-modal { width: min(620px, 100%); min-width: 0; scroll-padding-bottom: 88px; }
 .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

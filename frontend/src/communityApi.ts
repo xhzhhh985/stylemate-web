@@ -14,6 +14,8 @@ export type CommunityGarment = {
 }
 
 export type CommunityPost = {
+  gallery: string[]
+  tags: string[]
   id: number
   ownerId: number
   author: string

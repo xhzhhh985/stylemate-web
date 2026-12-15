@@ -43,6 +43,8 @@ class UserProfile(Base):
 class CommunityOutfit(Base):
     __tablename__ = "community_outfits"
 
+    gallery: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    topics: Mapped[str] = mapped_column(String(120), default="", server_default="")
     withdrawn: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -83,9 +85,18 @@ class Outfit(PrivatePhoto, Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     details: Mapped[dict] = mapped_column(JSON)
     post_id: Mapped[int | None] = mapped_column(ForeignKey("community_outfits.id", ondelete="SET NULL"))
+    gallery: Mapped[list["OutfitPhoto"]] = relationship(
+        order_by="OutfitPhoto.position", cascade="all, delete-orphan", lazy="selectin"
+    )
     items: Mapped[list["OutfitItem"]] = relationship(
         order_by="OutfitItem.position", cascade="all, delete-orphan", lazy="selectin"
     )
+
+
+class OutfitPhoto(PrivatePhoto, Base):
+    __tablename__ = "outfit_photos"
+    outfit_id: Mapped[int] = mapped_column(ForeignKey("outfits.id", ondelete="CASCADE"), primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
 
 
 class OutfitItem(PrivatePhoto, Base):

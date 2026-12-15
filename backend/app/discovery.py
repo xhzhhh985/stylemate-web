@@ -63,7 +63,8 @@ def feed(
         filters.append(or_(Post.color.contains(color, autoescape=True), garment_matches(db, color, "color")))
     if category:
         filters.append(garment_matches(db, category, "category"))
-    fields = [Post.title, Post.description, Post.scene, Post.season, Post.style, Post.color, UserProfile.nickname]
+    fields = [Post.topics, Post.title, Post.description, Post.scene, Post.season, Post.style, Post.color, UserProfile.nickname]
+    q = q.lstrip("#")
     q = re.sub(r"([白黑绿蓝棕灰红黄紫粉橙米])色", r"\1", q)
     for term in re.sub(r"([春夏秋冬])[季天]", r"\1", q).split():
         filters.append(or_(

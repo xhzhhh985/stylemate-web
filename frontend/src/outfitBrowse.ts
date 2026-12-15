@@ -1,4 +1,5 @@
 export type BrowsableOutfit = {
+  tags?: string[]
   title: string
   scene: string
   season: string
@@ -14,7 +15,7 @@ export function searchOutfits<T extends BrowsableOutfit>(outfits: readonly T[], 
   if (!terms.length) return [...outfits]
 
   return outfits.filter(outfit => {
-    const fields = [outfit.title, outfit.scene, outfit.season, outfit.color, outfit.style, outfit.description, outfit.author,
+    const fields = [...(outfit.tags ?? []), outfit.title, outfit.scene, outfit.season, outfit.color, outfit.style, outfit.description, outfit.author,
       ...outfit.garments.flatMap(item => [item.name, item.category, item.color, item.season, item.style])]
       .filter((value): value is string => Boolean(value))
       .map(value => value.toLocaleLowerCase())

@@ -12,7 +12,7 @@ from app.community import (
 )
 from app.database import get_db
 from app.images import decode_image
-from app.models import CommunityOutfit, Garment, Outfit, OutfitItem, PrivatePhoto, User, UserProfile
+from app.models import CommunityOutfit, Garment, Outfit, OutfitItem, OutfitPhoto, PrivatePhoto, User, UserProfile
 
 router = APIRouter(prefix="/api/v1", tags=["wardrobe"])
 DB = Annotated[Session, Depends(get_db)]
@@ -68,9 +68,9 @@ def set_photo(row: PrivatePhoto, data: str | None):
 
 @router.get("/wardrobe/images/{key}")
 def private_image(key: str, db: DB, user: Owner):
-    for model in (Garment, Outfit, OutfitItem):
+    for model in (Garment, Outfit, OutfitItem, OutfitPhoto):
         query = select(model.photo).where(model.photo_key == key)
-        if model is OutfitItem:
+        if model in (OutfitItem, OutfitPhoto):
             query = query.join(Outfit).where(Outfit.user_id == user.id)
         else:
             query = query.where(model.user_id == user.id)
@@ -87,7 +87,7 @@ def garment_view(row):
 
 def outfit_view(row, user):
     return dict(
-        row.details, id=row.id, imageUrl=photo_url(row), author=user.profile.nickname,
+        row.details, id=row.id, imageUrl=photo_url(row), gallery=[photo_url(p) for p in row.gallery], author=user.profile.nickname,
         serverId=row.post_id, published=row.post_id is not None,
         garments=[dict(item.snapshot, imageUrl=photo_url(item)) for item in row.items],
     )
@@ -147,8 +147,23 @@ def snapshot(position, garment_id, details, photo, snapshot_id):
 
 
 def set_look(row, body):
-    row.details = body.model_dump(include=set(OutfitFields.model_fields) - {"imageUrl"})
-    set_photo(row, body.imageUrl)
+    row.details = body.model_dump(include=set(OutfitFields.model_fields) - {"imageUrl", "gallery"})
+    existing = {photo_url(p): p for p in [row, *row.gallery] if p.photo_key}
+
+    def resolve(url):
+        return existing[url].photo if url in existing else url
+
+    if body.gallery and not body.imageUrl:
+        raise HTTPException(422, "请选择封面")
+    photos = [resolve(url) for url in body.gallery]
+    if body.imageUrl != photo_url(row):
+        set_photo(row, resolve(body.imageUrl))
+    if "gallery" in body.model_fields_set:
+        row.gallery = [OutfitPhoto(position=i) for i in range(len(photos))]
+        for record, data in zip(row.gallery, photos):
+            set_photo(record, data)
+    elif not row.photo_key:
+        row.gallery = []
     if not row.photo_key and len(row.items) < 2:
         raise HTTPException(422, "请上传整套照片，或选择至少两件不同的衣物")
 
@@ -229,7 +244,7 @@ def publish(record_id: int, db: DB, user: Owner):
 def public_payload(row: Outfit) -> OutfitInput:
     if len(row.items) > 12:
         raise HTTPException(422, "社区穿搭最多支持 12 件衣物，请先调整私人穿搭")
-    return OutfitInput(**row.details, imageUrl=row.photo, garments=[
+    return OutfitInput(**row.details, imageUrl=row.photo, gallery=[p.photo for p in row.gallery], garments=[
         GarmentInput(**item.snapshot, imageUrl=item.photo) for item in row.items
     ])
 

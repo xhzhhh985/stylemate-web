@@ -56,10 +56,16 @@ def edit_post(post_id: int, body: Look, db: DB, user: Owner):
                     garments.append(dict(item.details, id=item.id, imageUrl=store_image(item.photo, created)))
             row.garments = garments
         if "imageUrl" in body.model_fields_set and body.imageUrl != row.image_url:
-            row.image_url = store_image(body.imageUrl, created)
+            row.image_url = body.imageUrl if body.imageUrl in old_urls else store_image(body.imageUrl, created)
+        if "gallery" in body.model_fields_set:
+            row.gallery = [url if url in old_urls else store_image(url, created) for url in body.gallery]
+        if row.gallery and not row.image_url:
+            raise HTTPException(422, "请选择封面")
+        if "tags" in body.model_fields_set:
+            row.topics = " ".join(body.tags)
         if not row.image_url and len(row.garments) < 2:
             raise HTTPException(422, "请上传整套照片，或选择至少两件不同的衣物")
-        for field, value in body.model_dump(exclude={"imageUrl", "itemIds"}, exclude_unset=True).items():
+        for field, value in body.model_dump(exclude={"imageUrl", "itemIds", "tags", "gallery"}, exclude_unset=True).items():
             setattr(row, field, value)
         new_urls = photo_urls(row)
         if row.withdrawn:
@@ -125,6 +131,7 @@ def save_to_wardrobe(post_id: int, db: DB, user: Owner):
     set_look(row, OutfitFields(
         title=post.title, scene=post.scene, season=post.season, style=post.style, color=post.color,
         description=post.description, imageUrl=read_public_photo(post.image_url),
+        tags=post.topics.split(), gallery=[read_public_photo(url) for url in post.gallery],
     ))
     db.add(row)
     db.commit()

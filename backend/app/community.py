@@ -40,6 +40,24 @@ class OutfitFields(BaseModel):
     description: str = Field(default="", max_length=300)
     imageUrl: str | None = Field(default=None, max_length=1_500_000)
 
+    gallery: list[str] = Field(default_factory=list, max_length=8)
+    tags: list[str] = Field(default_factory=list, max_length=5)
+
+    @field_validator("tags")
+    @classmethod
+    def normalize_tags(cls, values):
+        tags = [v.strip().lstrip("#") for v in values]
+        if any(not tag or len(tag) > 20 or len(tag.split()) != 1 for tag in tags):
+            raise ValueError("话题为 1 至 20 个字符")
+        return list(dict.fromkeys(tags))
+
+    @field_validator("gallery")
+    @classmethod
+    def valid_gallery(cls, values):
+        if any(not v or len(v) > 1500000 for v in values):
+            raise ValueError("无效的穿搭照片")
+        return values
+
     @field_validator("title", "scene")
     @classmethod
     def not_blank(cls, value: str) -> str:
@@ -65,6 +83,8 @@ class PublicOutfit(BaseModel):
     style: str | None
     description: str
     imageUrl: str | None
+    gallery: list[str]
+    tags: list[str]
     garments: list[dict]
     createdAt: datetime
     withdrawn: bool
@@ -84,6 +104,7 @@ def public_outfit(outfit: CommunityOutfit) -> PublicOutfit:
         style=outfit.style,
         description=outfit.description,
         imageUrl=outfit.image_url,
+        gallery=outfit.gallery, tags=outfit.topics.split(),
         garments=outfit.garments,
         createdAt=outfit.created_at,
         withdrawn=outfit.withdrawn,
@@ -96,11 +117,13 @@ def publish_outfit(body: OutfitInput, user: User = Depends(current_user), db: Se
 
 
 def photo_urls(row: CommunityOutfit) -> set[str]:
-    return {url for url in [row.image_url, *(item.get("imageUrl") for item in row.garments)] if url}
+    return {url for url in [row.image_url, *row.gallery, *(item.get("imageUrl") for item in row.garments)] if url}
 
 
 def save_public_copy(body: OutfitInput, user: User, db: Session, source: Outfit | None = None,
                      *, target: CommunityOutfit | None = None) -> PublicOutfit:
+    if body.gallery and not body.imageUrl:
+        raise HTTPException(422, "请选择封面")
     if not body.imageUrl and len(body.garments) < 2:
         raise HTTPException(status_code=422, detail="请上传整套照片，或至少标注两件衣物")
     created_files: list[Path] = []
@@ -113,8 +136,10 @@ def save_public_copy(body: OutfitInput, user: User, db: Session, source: Outfit 
             garments.append(item)
         outfit = target or CommunityOutfit(user_id=user.id)
         old_urls = photo_urls(target) if target else set()
-        for field, value in body.model_dump(exclude={"imageUrl", "garments"}).items():
+        for field, value in body.model_dump(exclude={"imageUrl", "garments", "tags", "gallery"}).items():
             setattr(outfit, field, value)
+        outfit.gallery = [store_image(photo, created_files) for photo in body.gallery]
+        outfit.topics = " ".join(body.tags)
         outfit.image_url = image_url
         outfit.garments = garments
         if target and target.withdrawn:

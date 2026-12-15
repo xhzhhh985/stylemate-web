@@ -20,6 +20,7 @@ onUnmounted(() => observer.disconnect())
   <article ref="card" class="look-card" :style="{gridRowEnd: 'span ' + span}">
     <button type="button" class="post-open" :aria-label="(personal ? '编辑穿搭：' : '查看穿搭：') + post.title" @click="$emit('open')">
       <LookCover :post="post" />
+      <span v-if="post.gallery?.length" class="photo-count">▧ {{ post.gallery.length + 1 }}</span>
       <h2>{{ post.title }}</h2>
     </button>
     <div class="byline">
@@ -34,6 +35,8 @@ onUnmounted(() => observer.disconnect())
   </article>
 </template>
 <style scoped>
+.post-open { position: relative; }
+.photo-count { position: absolute; top: 8px; right: 8px; background: #111c; color: white; font-size: 12px; padding: 2px 6px; }
 .look-card { align-self: start; min-width: 0; background: var(--panel); border: 1px solid #17151138; transition: border-color .15s, box-shadow .15s; }
 .look-card:hover,.look-card:focus-within { border-color: var(--ink); box-shadow: 3px 3px var(--ink); }
 .post-open:hover { box-shadow: none; }
