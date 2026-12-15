@@ -8,6 +8,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.community import OutfitFields, PublicOutfit, photo_urls, posts_with_likes, public_outfit
 from app.images import delete_image, read_public_photo, store_image
+from app.inbox import notify
+from app.models import Notice
 from app.models import CommunityOutfit, Outfit, PostComment, PostReaction, WithdrawnImage
 from app.wardrobe import DB, Look, Owner, outfit_view, owned, selected_items, set_look, snapshot
 
@@ -103,6 +105,7 @@ def delete_post(post_id: int, db: DB, user: Owner):
     row = owned(db, CommunityOutfit, user, post_id)
     photos = photo_urls(row)
     db.execute(update(Outfit).where(Outfit.post_id == post_id).values(post_id=None))
+    db.execute(delete(Notice).where(Notice.post_id == post_id))
     db.execute(delete(PostComment).where(PostComment.post_id == post_id))
     db.execute(delete(PostReaction).where(PostReaction.post_id == post_id))
     db.execute(delete(WithdrawnImage).where(WithdrawnImage.post_id == post_id))
@@ -145,6 +148,7 @@ def react(post_id: int, kind: Kind, db: DB, user: Owner):
         raise HTTPException(404, "穿搭已撤回或删除")
     key = (post_id, user.id, kind)
     if not db.get(PostReaction, key):
+        notify(db, post.user_id, user.id, kind, post_id)
         db.add(PostReaction(post_id=post_id, user_id=user.id, kind=kind))
         try:
             db.commit()
@@ -156,6 +160,7 @@ def react(post_id: int, kind: Kind, db: DB, user: Owner):
 
 @router.delete("/outfits/{post_id}/reactions/{kind}", status_code=204)
 def undo(post_id: int, kind: Kind, db: DB, user: Owner):
+    db.execute(delete(Notice).where(Notice.actor_id == user.id, Notice.post_id == post_id, Notice.kind == kind))
     db.execute(delete(PostReaction).where(
         PostReaction.user_id == user.id, PostReaction.post_id == post_id, PostReaction.kind == kind
     ))

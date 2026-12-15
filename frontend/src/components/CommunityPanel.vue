@@ -13,6 +13,7 @@ import LookDetail from './LookDetail.vue'
 import PostReactions from './PostReactions.vue'
 
 const props = defineProps<{
+  linked?: Outfit
   paused: boolean
   first?: FeedPage
   user: AuthUser | null
@@ -24,6 +25,7 @@ const props = defineProps<{
   error: string
 }>()
 const emit = defineEmits<{
+  consumed: []
   cache: [posts: Outfit[]]
   reaction: [post: Outfit, kind: 'like' | 'favorite', enabled: boolean]
   edit: [post: Outfit]; create: []; login: []; refresh: []; reload: []; open: [outfit: Outfit]; message: [message: string]
@@ -35,6 +37,12 @@ const busy = ref(false)
 const failure = ref('')
 const filters = ref(defaults())
 const detail = ref<Outfit>()
+watch(() => props.linked, post => {
+  if (post) {
+    detail.value = post
+    emit('consumed')
+  }
+}, { immediate: true })
 const socialVersion = ref(0)
 let previous: { filters: ReturnType<typeof defaults>; search: string } | undefined
 const rows = ref<Outfit[]>([])
@@ -233,7 +241,7 @@ function remove(post: Outfit) {
     <button v-else-if="loadError || hasMore" class="text-button" @click="load">{{ loadError || '加载更多' }}</button>
   </div>
   <LookDetail v-if="detail && !paused" :post="detail" @close="detail = undefined" @author="visit(detail.ownerId)"
-    @tag="byTag" @compare="emit('open', detail)">
+    @tag="byTag" @compare="emit('cache', [detail]); emit('open', detail)">
     <template #follow>
       <CreatorProfile v-if="detail.ownerId && detail.ownerId !== user?.id" :author-id="detail.ownerId"
         :viewer="user?.id" mode="detail" @changed="socialVersion++" @login="detail = undefined; emit('login')" />

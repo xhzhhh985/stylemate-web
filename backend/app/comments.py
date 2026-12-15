@@ -3,9 +3,11 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import aliased
 
+from app.inbox import notify
+from app.models import Notice
 from app.models import CommunityOutfit as Post, PostComment as Comment, UserProfile
 from app.wardrobe import DB, Owner
 
@@ -91,6 +93,8 @@ def create(post_id: int, data: NewComment, db: DB, user: Owner):
     row = Comment(post_id=post_id, user_id=user.id, body=data.body, root_id=root, parent_id=data.parentId)
     db.add(row)
     db.flush()
+    notify(db, parent.user_id if data.parentId else db.get(Post, post_id).user_id,
+           user.id, "reply" if data.parentId else "comment", post_id, row.id)
     result = {"id": row.id, "rootId": root}
     db.commit()
     return result
@@ -106,4 +110,5 @@ def remove(post_id: int, comment_id: int, db: DB, user: Owner):
     ).values(body=None))
     if not result.rowcount:
         raise HTTPException(404, "评论不存在或无权删除")
+    db.execute(delete(Notice).where(Notice.comment_id == comment_id))
     db.commit()

@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from app.inbox import router as inbox_router
 from app.auth import router as auth_router
 from app.community import router as community_router
 from app.comments import router as comments_router
@@ -13,6 +14,7 @@ app = FastAPI(
     version="0.1.0",
 )
 app.include_router(auth_router)
+app.include_router(inbox_router)
 app.include_router(community_router)
 app.include_router(comments_router)
 app.include_router(discovery_router)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import OutfitEditor from '../components/OutfitEditor.vue'
+import InteractionInbox from '../components/InteractionInbox.vue'
 import CreatorProfile from '../components/CreatorProfile.vue'
 import CommunityPanel from '../components/CommunityPanel.vue'
 import type { Category, Garment, Outfit, BrowseTab, LookDraft } from '../outfitTypes'
@@ -75,6 +76,12 @@ const displayName = ref(initialDisplayName())
 const nameDraft = ref(displayName.value)
 const browseTab = ref<BrowseTab>('community')
 const authorId = ref<number>()
+const inboxPost = ref<Outfit>()
+function showLinkedPost(post: Outfit) {
+  openCollection('community')
+  cachePosts([post])
+  inboxPost.value = post
+}
 const ownPosts = ref<Outfit[]>([])
 const favorites = ref<number[]>([])
 const communitySearch = ref('')
@@ -170,6 +177,7 @@ async function useAccount(user: AuthUser | null) {
   compareQuery.value = ''
   customTitle.value = '即时组合'
   matchError.value = ''
+  inboxPost.value = undefined
   firstPage.value = undefined
   remoteOutfits.value = []
   ownPosts.value = []
@@ -719,7 +727,7 @@ function chooseWardrobePhoto(event: Event) {
     </aside>
 
     <div class="main-column">
-      <header class="topbar"><div class="shell-inner"><div class="mobile-brand">StyleMate <span>衣搭智选</span></div><div class="breadcrumb">我的空间 <span>/</span> {{ page === 'compare' ? '穿搭对比' : navigation.find(link => link.id === page)?.label }}</div><div class="top-actions"><span class="demo-pill"><span></span> {{ authOffline ? '后端未连接' : '演示版本' }}</span><button v-if="!authUser" :disabled="authLoading || pending" class="auth-top-button" type="button" @click="openAuth('login')">{{ authLoading ? '检查账号…' : '登录 / 注册' }}</button><span v-else class="auth-top-name">{{ authUser.username }}</span><button class="avatar" type="button" aria-label="查看我的资料" @click="navigate('profile')"><img v-if="authUser?.avatarUrl" :src="authUser.avatarUrl" alt="" /><span v-else>{{ displayName[0] }}</span></button></div></div></header>
+      <header class="topbar"><div class="shell-inner"><div class="mobile-brand">StyleMate <span>衣搭智选</span></div><div class="breadcrumb">我的空间 <span>/</span> {{ page === 'compare' ? '穿搭对比' : navigation.find(link => link.id === page)?.label }}</div><div class="top-actions"><InteractionInbox v-if="authUser && !previewLook" :key="authUser.id" :user-id="authUser.id" @post="showLinkedPost" @author="openCollection('community', $event)" /><span class="demo-pill"><span></span> {{ authOffline ? '后端未连接' : '演示版本' }}</span><button v-if="!authUser" :disabled="authLoading || pending" class="auth-top-button" type="button" @click="openAuth('login')">{{ authLoading ? '检查账号…' : '登录 / 注册' }}</button><span v-else class="auth-top-name">{{ authUser.username }}</span><button class="avatar" type="button" aria-label="查看我的资料" @click="navigate('profile')"><img v-if="authUser?.avatarUrl" :src="authUser.avatarUrl" alt="" /><span v-else>{{ displayName[0] }}</span></button></div></div></header>
 
       <main class="content">
         <div v-if="authLoading || loadingWardrobe" class="home-note" role="status">正在读取衣橱…</div>
@@ -732,7 +740,7 @@ function chooseWardrobePhoto(event: Event) {
         </div>
         <template v-if="!authLoading && !loadingWardrobe && (!syncError || page === 'profile' || page === 'community')">
         <div v-if="page === 'community' || (page === 'compare' && compareReturnPage === 'community')" v-show="page === 'community'">
-          <CommunityPanel :key="authUser?.id ?? 0"
+          <CommunityPanel :linked="inboxPost" @consumed="inboxPost = undefined" :key="authUser?.id ?? 0"
             v-model:tab="browseTab" v-model:search="communitySearch" v-model:author-id="authorId"
             :user="authUser" :mine="savedOutfits" :posts="ownPosts" :community="communityOutfits" :first="firstPage"
             :paused="page === 'compare'" @cache="cachePosts" @reaction="updateReaction"

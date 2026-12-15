@@ -6,6 +6,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import cookie_name, current_user
+from app.inbox import notify
+from app.models import Notice
 from app.models import CommunityOutfit, Follow, PostReaction, User, UserProfile
 from app.wardrobe import DB, Owner
 
@@ -93,6 +95,7 @@ def follow(author_id: int, db: DB, user: Owner):
     key = (user.id, author_id)
     if db.get(Follow, key):
         return
+    notify(db, author_id, user.id, "follow")
     db.add(Follow(follower_id=user.id, author_id=author_id))
     try:
         db.commit()
@@ -104,5 +107,6 @@ def follow(author_id: int, db: DB, user: Owner):
 
 @router.delete("/authors/{author_id}/follow", status_code=204)
 def unfollow(author_id: int, db: DB, user: Owner):
+    db.execute(delete(Notice).where(Notice.actor_id == user.id, Notice.recipient_id == author_id, Notice.kind == "follow"))
     db.execute(delete(Follow).where(Follow.follower_id == user.id, Follow.author_id == author_id))
     db.commit()
