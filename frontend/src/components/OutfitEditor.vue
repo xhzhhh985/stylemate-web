@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { matchesGarment } from '../matchRules'
+import ClosetBrowser from './ClosetBrowser.vue'
 import type { Garment, Outfit, LookDraft } from '../outfitTypes'
 import GarmentArt from './GarmentArt.vue'
 
@@ -23,9 +23,9 @@ const draft = ref<LookDraft>({
   description: look?.description ?? '', imageUrl: look?.imageUrl ?? '',
   garments: [...(look?.garments ?? [])], published: props.publish,
 })
-const query = ref('')
+
 const replaceAt = ref<number>()
-const searchInput = ref<HTMLInputElement>()
+const searchInput = ref<InstanceType<typeof ClosetBrowser>>()
 const reading = ref(false)
 const confirming = ref(false)
 const canSync = computed(() => !!look?.serverId && !isPost && props.postIsPublic)
@@ -41,25 +41,10 @@ function dismiss() {
 const message = ref('')
 const selected = computed(() => draft.value.garments)
 const target = computed(() => replaceAt.value === undefined ? null : selected.value[replaceAt.value])
-const groups = computed(() => {
-  const order = ['上衣', '下装', '连衣裙', '外套', '鞋子', '配饰']
-  if (target.value) {
-    const preferred = target.value.category
-    order.sort((a, b) => Number(b === preferred) - Number(a === preferred))
-  }
-  return order.map(category => ({
-    category, entries: props.items.filter(g => g.category === category && matchesGarment(g, query.value)),
-  })).filter(group => group.entries.length)
-})
-const has = (id: number) => selected.value.some(g => g.id === id)
 function replace(index?: number) {
   replaceAt.value = index
-  query.value = ''
   message.value = ''
-  if (index !== undefined) void nextTick(() => {
-    searchInput.value?.focus({ preventScroll: true })
-    searchInput.value?.scrollIntoView({ block: 'center' })
-  })
+  if (index !== undefined) void nextTick(() => searchInput.value?.focus())
 }
 function remove(index: number) {
   selected.value.splice(index, 1)
@@ -162,23 +147,8 @@ function submit() {
         <div class="picker-heading"><strong>{{ target ? '正在更换「' + target.name + '」' : '从衣橱添加单品' }}</strong>
           <button v-if="target" class="text-button" type="button" @click="replace()">取消更换</button>
         </div>
-        <input ref="searchInput" v-model="query" class="look-search" type="search" placeholder="搜索名称、品类、颜色或季节" aria-label="搜索可选单品" @keydown.enter.prevent />
-        <div class="garment-groups outfit-picker-groups">
-          <details v-for="(group, i) in groups" :key="group.category" class="garment-group" :open="!!query || i === 0">
-            <summary>{{ group.category }} <span>{{ group.entries.length }} 件</span></summary>
-            <div class="outfit-picker">
-              <label v-for="g in group.entries" :key="g.id" class="outfit-picker-item">
-                <input type="checkbox" :checked="has(g.id)" :disabled="!!target && has(g.id)" @change="choose(g)" />
-                <span class="picker-thumb" :style="{ background: g.surface }">
-                  <img v-if="g.imageUrl" class="garment-photo" :src="g.imageUrl" :alt="g.name" />
-                  <GarmentArt v-else :category="g.category" :color="g.tone" compact />
-                </span>
-                <span><strong>{{ g.name }}</strong><small>{{ g.category }} · {{ g.color }} · {{ g.season }}</small></span>
-              </label>
-            </div>
-          </details>
-          <p v-if="!groups.length" class="modal-note">没有匹配的单品，试试其他关键词。</p>
-        </div>
+        <ClosetBrowser ref="searchInput" :items="items" :selected="selected.map(g => g.id)"
+          :preferred="target?.category" :replacing="!!target" @choose="choose" />
       </template>
       <p v-else class="modal-note">衣橱为空，先录入单品才能更换。已有的单品仍会保留。</p>
       <label v-if="!look?.serverId" class="publish-choice">
@@ -214,7 +184,6 @@ function submit() {
 .look-slot button { padding: 8px 4px; font-weight: 600; }
 .look-slot button:first-of-type { text-decoration: underline; text-underline-offset: 3px; }
 .picker-heading { margin: 16px 0 8px; font-size: 13px; justify-content: space-between; }
-.look-search { width: 100%; margin-bottom: 8px; padding: 10px; border: 2px solid var(--ink); font-size: 13px; }
 .look-footer { position: sticky; bottom: -20px; background: var(--panel); border-top: 2px solid var(--ink); padding: 12px 0; margin-top: 14px; z-index: 2; }
 .look-footer .modal-submit { margin: 0; flex: 1; justify-content: center; }
 .sync-choice h2 { margin: 10px 0; font-size: 21px; }

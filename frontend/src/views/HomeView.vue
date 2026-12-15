@@ -4,7 +4,9 @@ import OutfitEditor from '../components/OutfitEditor.vue'
 import CommunityPanel from '../components/CommunityPanel.vue'
 import type { Category, Garment, Outfit, BrowseTab, LookDraft } from '../outfitTypes'
 import GarmentArt from '../components/GarmentArt.vue'
-import { matchesGarment, matchesOutfit, parseTextTarget } from '../matchRules'
+import ClosetBrowser from '../components/ClosetBrowser.vue'
+import { categories as kinds } from '../closet'
+import { matchesOutfit, parseTextTarget } from '../matchRules'
 import { comparisonCandidates, filterComparisonCandidates, publishedOutfits } from '../outfitBrowse'
 import { AuthApiError, getMe, login, logout, register, removeAvatar, updateNickname, uploadAvatar, type AuthUser } from '../authApi'
 import { fetchFeed, fromCommunityPost, listCommunityPosts, type CommunityPost, type FeedPage } from '../communityApi'
@@ -79,7 +81,6 @@ const compareBaseId = ref<number | null>(null)
 const compareCandidateId = ref(0)
 const compareMode = ref<'existing' | 'custom'>('existing')
 const customItemIds = ref<number[]>([])
-const customItemSearch = ref('')
 const customTitle = ref('即时组合')
 const compareSource = ref<'all' | 'mine' | 'community' | 'generated'>('all')
 const compareSources: { value: 'all' | 'mine' | 'community' | 'generated'; label: string }[] = [
@@ -90,9 +91,6 @@ const compareSeason = ref('全部')
 const compareGarmentCategory = ref('全部')
 const compareQuery = ref('')
 const compareReturnPage = ref<Page>('community')
-const categoryFilter = ref('全部')
-const search = ref('')
-const matchItemSearch = ref('')
 const showAdd = ref(false)
 const showAddOutfit = ref(false)
 const toast = ref('')
@@ -168,7 +166,7 @@ async function useAccount(user: AuthUser | null) {
   compareBaseId.value = null
   compareCandidateId.value = 0
   customItemIds.value = []
-  customItemSearch.value = compareQuery.value = ''
+  compareQuery.value = ''
   customTitle.value = '即时组合'
   matchError.value = ''
   firstPage.value = undefined
@@ -178,8 +176,7 @@ async function useAccount(user: AuthUser | null) {
   browseTab.value = 'community'
   favorites.value = []
   liked.value = []
-  search.value = matchItemSearch.value = communitySearch.value = query.value = photoName.value = ''
-  categoryFilter.value = '全部'
+  communitySearch.value = query.value = photoName.value = ''
   if (page.value === 'compare') page.value = 'home'
   if (user) {
     try { legacy.value = legacyData(user.id, localStorage) }
@@ -305,23 +302,10 @@ const navigation: { id: Page; label: string; icon: string }[] = [
   { id: 'community', label: '穿搭社区', icon: '◎' },
   { id: 'profile', label: '我的资料', icon: '◉' },
 ]
-const categories = ['全部', '上衣', '下装', '连衣裙', '外套', '鞋子', '配饰']
-const garmentCategories = categories.slice(1) as Category[]
+const categories = ['全部', ...kinds]
 const colorTones: Record<string, string> = { 白: '#e8dfcb', 黑: '#414849', 绿: '#7ba993', 蓝: '#54758b', 棕: '#a87a59', 灰: '#9da6a3', 红: '#b8746f' }
-const filteredItems = computed(() => items.value.filter(item =>
-  (categoryFilter.value === '全部' || item.category === categoryFilter.value) &&
-  matchesGarment(item, search.value),
-))
-const wardrobeGroups = computed(() => garmentCategories.map(category => ({ category, entries: filteredItems.value.filter(item => item.category === category) })).filter(group => group.entries.length))
-const matchGroups = computed(() => garmentCategories.map(category => ({ category, entries: items.value.filter(item =>
-  item.category === category && matchesGarment(item, matchItemSearch.value),
-) })).filter(group => group.entries.length))
 const selectedMatchItems = computed(() => selectedMatchIds.value.map(id => items.value.find(item => item.id === id)).filter((item): item is Garment => Boolean(item)))
 const selectedItem = computed(() => selectedMatchItems.value[0])
-const customGroups = computed(() => garmentCategories.map(category => ({ category, entries: items.value.filter(item =>
-  item.category === category && matchesGarment(item, customItemSearch.value),
-) })).filter(group => group.entries.length))
-
 type Target = { category: string; color: string; season: string; name: string }
 const recommendationTarget = computed<Target | null>(() => {
   if (mode.value === 'item') return selectedItem.value ?? null
@@ -329,7 +313,7 @@ const recommendationTarget = computed<Target | null>(() => {
   return parseTextTarget(query.value, categories.slice(1), outfits.value.flatMap(outfit => [outfit.title, outfit.scene, outfit.description, outfit.style ?? '', ...outfit.garments.flatMap(item => [item.name, item.style])]))
 })
 
-watch([mode, matchItemSearch], () => { matchError.value = ''; resultVisible.value = false })
+watch(mode, () => { matchError.value = ''; resultVisible.value = false })
 watch(query, () => { resultVisible.value = false; matchError.value = '' })
 
 const outfits = computed<Outfit[]>(() => {
@@ -446,7 +430,6 @@ function openComparison(outfit: Outfit) {
   compareCandidateId.value = 0
   compareMode.value = 'existing'
   customItemIds.value = []
-  customItemSearch.value = ''
   customTitle.value = '即时组合'
   compareSource.value = 'all'
   compareSeason.value = '全部'
@@ -641,7 +624,6 @@ function startPublish() {
   showAddOutfit.value = true
 }
 function useForMatch(item: Garment) {
-  matchItemSearch.value = ''
   selectedMatchIds.value = [item.id]
   mode.value = 'item'
   navigate('match')
@@ -771,9 +753,8 @@ function chooseWardrobePhoto(event: Event) {
 
         <template v-else-if="page === 'wardrobe'">
           <div class="eyebrow">MY WARDROBE · 你的私人收藏</div><div class="page-heading"><div><h1>我的衣橱<span class="heading-spark">✳</span></h1><p>单件衣物和整套穿搭，都可以保存在这里。</p></div><div class="heading-actions"><button class="outline-button" type="button" @click="showAddOutfit = true">＋ 录入整套穿搭</button><button class="primary-button" type="button" @click="showAdd = true">＋ 录入衣物</button></div></div>
-          <div class="wardrobe-toolbar"><div class="filter-row"><button v-for="category in categories" :key="category" type="button" :class="['filter-chip', { selected: categoryFilter === category }]" @click="categoryFilter = category">{{ category }}</button></div><label class="search-box"><span>⌕</span><input v-model="search" placeholder="搜索我的衣物" aria-label="搜索我的衣物" /></label></div>
-          <div v-if="filteredItems.length" class="garment-groups"><details v-for="group in wardrobeGroups" :key="group.category" class="garment-group" :open="Boolean(search.trim()) || categoryFilter === group.category || (categoryFilter === '全部' && group.category === '上衣')"><summary>{{ group.category }} <span>{{ group.entries.length }} 件</span></summary><div class="wardrobe-grid"><article v-for="item in group.entries" :key="item.id" class="wardrobe-card"><div class="art-surface" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" /><span class="image-label">{{ item.category }}</span></div><div class="wardrobe-card-body"><div><strong>{{ item.name }}</strong><button type="button" class="subtle-icon" :aria-label="`删除${item.name}`" @click="removeItem(item)">删除</button></div><button class="text-button" type="button" @click="editItem(item)">编辑衣物</button><p>{{ item.color }}色 · {{ item.style }} · {{ item.season }}</p><button type="button" class="card-action" @click="useForMatch(item)">用它找搭配 <span>→</span></button></div></article></div></details></div>
-          <div v-else class="empty-state"><span>▦</span><h3>这里暂时没有符合条件的衣物</h3><p>试试其他筛选，或者录入一件新衣物。</p><button class="primary-button" type="button" @click="showAdd = true">录入衣物</button></div>
+          <ClosetBrowser :key="authUser?.id ?? 0" :items="items" @choose="editItem" @remove="removeItem"
+            @match="useForMatch" @add="showAdd = true" />
           <div class="section-heading"><div><span class="eyebrow">SAVED LOOKS</span><h2>我的整套穿搭</h2></div><button class="text-button" type="button" @click="showAddOutfit = true">新建穿搭 →</button></div>
           <div v-if="savedOutfits.length" class="outfit-grid"><article v-for="outfit in savedOutfits" :key="outfit.id" class="outfit-card"><button class="outfit-open" type="button" :aria-label="'编辑穿搭：' + outfit.title" @click="editLook(outfit)"><div class="outfit-images"><img v-if="outfit.imageUrl" class="outfit-cover-photo" :src="outfit.imageUrl" :alt="outfit.title" /><template v-else><div v-for="item in outfit.garments.slice(0, 3)" :key="item.id" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" compact /></div></template></div><div class="outfit-body"><span>{{ outfit.scene }} · {{ seasonLabel(outfit.season) }}</span><h3>{{ outfit.title }}</h3><p>{{ outfit.garments.length ? `${outfit.garments.length} 件衣物` : '整套照片' }} · {{ outfit.serverId ? (ownPosts.some(p => p.serverId === outfit.serverId && p.withdrawn) ? '已撤回' : '已发布到社区') : outfit.published ? '旧版本机发布，需重新发布' : '仅自己可见' }}</p></div></button>
             <div class="private-actions">
@@ -786,7 +767,9 @@ function chooseWardrobePhoto(event: Event) {
         <template v-else-if="page === 'match'">
           <div class="eyebrow">FIND YOUR LOOK · 穿搭从这里开始</div><div class="page-heading"><div><h1>智能搭配<span class="heading-spark">✳</span></h1><p>选择一个起点，看看衣橱里有哪些整套搭配与你呼应。</p></div></div>
           <div class="match-layout"><section class="match-panel"><div class="panel-heading"><span class="step-number">01</span><div><h2>从哪里开始？</h2><p>任选一种方式描述你想搭配的衣物</p></div></div><div class="mode-grid"><button type="button" :class="['mode-card', { selected: mode === 'item' }]" @click="mode = 'item'; resultVisible = false"><span>▦</span><strong>我的衣物</strong><small>筛选并勾选单品</small></button><button type="button" :class="['mode-card', { selected: mode === 'text' }]" @click="mode = 'text'; resultVisible = false"><span>⌕</span><strong>文字搜索</strong><small>描述颜色与品类</small></button><button type="button" :class="['mode-card', { selected: mode === 'photo' }]" @click="mode = 'photo'; resultVisible = false"><span>▧</span><strong>商品图片</strong><small>上传临时参考图</small></button></div>
-            <div class="match-input" v-if="mode === 'item'"><span class="field-label">从衣橱中选择一件或多件衣物</span><template v-if="items.length"><label class="match-item-search">筛选衣橱单品<input type="search" v-model="matchItemSearch" placeholder="例如：春季、绿色上衣、秋季 通勤" /></label><p v-if="matchItemSearch.trim()" role="status">找到 {{ matchGroups.reduce((n, group) => n + group.entries.length, 0) }} 件 · 筛选不会改变已选衣物</p><p class="match-selection-summary">已选择 {{ selectedMatchItems.length }} 件：{{ selectedMatchItems.map(item => item.name).join('、') || '请点击下方衣物图片' }} <button v-if="selectedMatchIds.length" type="button" @click="selectedMatchIds = []; resultVisible = false; matchError = ''">清空</button></p><div v-if="matchGroups.length" class="garment-groups match-wardrobe-groups" role="group" aria-label="按品类选择要搭配的衣物"><details v-for="group in matchGroups" :key="group.category" class="garment-group" :open="group.category === selectedItem?.category || Boolean(matchItemSearch.trim())"><summary>{{ group.category }} <span>{{ group.entries.length }} 件</span></summary><div class="match-wardrobe-grid"><button v-for="item in group.entries" :key="item.id" type="button" :class="['match-garment', { selected: selectedMatchIds.includes(item.id) }]" :aria-pressed="selectedMatchIds.includes(item.id)" @click="toggleMatchItem(item.id)"><span class="match-garment-image" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" compact /></span><strong>{{ item.name }}</strong><small>{{ item.category }} · {{ item.color }} · {{ item.season }}</small><span class="match-check" aria-hidden="true">✓</span></button></div></details></div><p v-else>没有找到匹配的单品，试试“春季”或“绿”。</p></template><p v-else>衣橱还是空的，请先去“我的衣橱”录入衣物。</p><p>推荐结果会包含全部选中衣物，并补齐可搭配的单品。</p></div>
+            <div class="match-input" v-if="mode === 'item'"><span class="field-label">从衣橱中选择一件或多件衣物</span><template v-if="items.length"><p class="match-selection-summary">已选择 {{ selectedMatchItems.length }} 件：{{ selectedMatchItems.map(item => item.name).join('、') || '请点击下方衣物图片' }} <button v-if="selectedMatchIds.length" type="button" @click="selectedMatchIds = []; resultVisible = false; matchError = ''">清空</button></p>
+              <ClosetBrowser :key="authUser?.id ?? 0" :items="items" :selected="selectedMatchIds" @choose="toggleMatchItem($event.id)" />
+            </template><p v-else>衣橱还是空的，请先去“我的衣橱”录入衣物。</p><p>推荐结果会包含全部选中衣物，并补齐可搭配的单品。</p></div>
             <div class="match-input" v-else-if="mode === 'text'"><label for="match-query">描述你想搭配的衣服</label><input id="match-query" v-model="query" :aria-invalid="Boolean(matchError)" aria-describedby="match-query-help" placeholder="例如：春季绿色上衣" /><p id="match-query-help">演示版识别品类、颜色和季节关键词。</p><p v-if="matchError" class="match-error" role="alert">{{ matchError }}</p></div>
             <div class="match-input" v-else><label class="upload-zone"><span>↑</span><strong>{{ photoName || '选择一张商品图片' }}</strong><small>演示版仅使用下方手选标签匹配，不会分析或上传图片</small><input type="file" accept="image/*" @change="choosePhoto" /></label><div class="tag-fields"><label>品类<select v-model="photoCategory"><option v-for="category in categories.slice(1)" :key="category">{{ category }}</option></select></label><label>颜色<select v-model="photoColor"><option v-for="color in Object.keys(colorTones)" :key="color">{{ color }}</option></select></label><label>季节<select v-model="photoSeason"><option v-for="season in ['春', '夏', '秋', '冬', '四季']" :key="season">{{ season }}</option></select></label></div></div>
             <p v-if="mode !== 'text' && matchError" class="match-error" role="alert">{{ matchError }}</p><button class="primary-button match-submit" type="button" @click="runMatch">看看推荐搭配 <span>→</span></button></section>
@@ -821,10 +804,8 @@ function chooseWardrobePhoto(event: Event) {
                 <template v-else>
                   <p class="comparison-count">从我的衣橱选衣物，右侧会立即更新；这套组合不会自动保存。</p>
                   <label class="comparison-search">给临时穿搭起个名字<input v-model="customTitle" maxlength="40" placeholder="即时组合" /></label>
-                  <label class="comparison-search comparison-custom-search">搜索衣橱衣物<input v-model="customItemSearch" placeholder="名称、颜色、季节或风格" /></label>
                   <p class="comparison-count">已选 {{ customItems.length }} 件：{{ customItems.map(item => item.name).join('、') || '点击下方衣物图片' }} <button v-if="customItemIds.length" class="text-button" type="button" @click="customItemIds = []">清空</button></p>
-                  <div v-if="customGroups.length" class="comparison-custom-groups garment-groups" role="group" aria-label="即时组合衣物"><details v-for="group in customGroups" :key="group.category" class="garment-group" :open="Boolean(customItemSearch.trim())"><summary>{{ group.category }} <span>{{ group.entries.length }} 件</span></summary><div class="comparison-custom-grid"><button v-for="item in group.entries" :key="item.id" type="button" :class="['match-garment', { selected: customItemIds.includes(item.id) }]" :aria-pressed="customItemIds.includes(item.id)" @click="toggleCustomItem(item.id)"><span class="match-garment-image" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" compact /></span><strong>{{ item.name }}</strong><small>{{ item.category }} · {{ item.color }} · {{ item.season }}</small><span class="match-check" aria-hidden="true">✓</span></button></div></details></div>
-                  <p v-else class="comparison-empty">{{ items.length ? '没有找到相关衣物，请换个关键词。' : '衣橱还是空的，请先录入衣物。' }}</p>
+                  <ClosetBrowser :items="items" :selected="customItemIds" @choose="toggleCustomItem($event.id)" />
                 </template>
               </div>
             </div>

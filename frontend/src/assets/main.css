@@ -445,8 +445,7 @@ h1 {
   gap: 12px;
 }
 
-.preview-card,
-.wardrobe-card {
+.preview-card {
   display: block;
   overflow: hidden;
   border: 2px solid var(--line);
@@ -455,8 +454,7 @@ h1 {
   text-align: left;
 }
 
-.preview-card:hover,
-.wardrobe-card:hover {
+.preview-card:hover {
   border-color: var(--line-strong);
 }
 
@@ -557,41 +555,6 @@ h1 {
 
 /* ---------- 衣橱 ---------- */
 
-.wardrobe-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: var(--s5) 0 var(--s4);
-}
-
-.filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.filter-chip {
-  padding: 5px 11px;
-  border: 2px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.filter-chip:hover {
-  border-color: var(--line-strong);
-  color: var(--ink);
-}
-
-.filter-chip.selected {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: #fff;
-}
-
 .search-box {
   display: flex;
   align-items: center;
@@ -616,114 +579,6 @@ h1 {
   background: none;
   color: var(--ink);
   font-size: 12px;
-}
-
-.garment-groups {
-  display: grid;
-  gap: 8px;
-}
-
-.garment-group {
-  border: 2px solid var(--line);
-  background: var(--panel);
-}
-
-.garment-group summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 12px;
-  color: var(--ink);
-  cursor: pointer;
-  list-style: none;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.garment-group summary::-webkit-details-marker {
-  display: none;
-}
-
-.garment-group summary::after {
-  content: '▾';
-  margin-left: auto;
-  color: var(--faint);
-  font-size: 11px;
-}
-
-.garment-group[open] summary::after {
-  transform: rotate(180deg);
-}
-
-.garment-group summary span {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 400;
-}
-
-.garment-group summary span + span {
-  margin-left: 4px;
-}
-
-.garment-group > .wardrobe-grid,
-.garment-group > .match-wardrobe-grid,
-.garment-group > .outfit-picker {
-  padding: 0 12px 12px;
-}
-
-.wardrobe-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-}
-
-.wardrobe-card .art-surface {
-  height: 160px;
-}
-
-.wardrobe-card-body {
-  padding: 9px 11px 11px;
-}
-
-.wardrobe-card-body > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.wardrobe-card-body strong {
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.wardrobe-card-body p {
-  margin: 3px 0 9px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.subtle-icon {
-  padding: 0 4px;
-  color: var(--faint);
-  font-size: 14px;
-  line-height: 1;
-}
-
-.subtle-icon:hover {
-  color: var(--ink);
-}
-
-.card-action {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  padding: 8px 0 0;
-  border-top: 1px solid var(--line);
-  color: var(--ink);
-  text-align: left;
-  font-size: 11px;
 }
 
 /* ---------- 整套穿搭卡片 ---------- */
@@ -1025,20 +880,6 @@ h1 {
   gap: 5px;
 }
 
-.match-item-search {
-  display: grid;
-  gap: 5px;
-}
-
-.match-item-search input {
-  width: 100%;
-  min-height: 34px;
-  padding: 6px 9px;
-  border: 2px solid var(--line);
-  border-radius: var(--radius);
-  font-size: 12px;
-}
-
 .match-selection-summary {
   color: var(--muted);
   font-size: 11px;
@@ -1049,89 +890,6 @@ h1 {
   color: var(--ink);
   font-size: 11px;
   text-decoration: underline;
-}
-
-.match-wardrobe-groups {
-  max-height: 500px;
-  overflow-y: auto;
-}
-
-.match-wardrobe-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: minmax(158px, auto);
-  align-content: start;
-  gap: 8px;
-}
-
-.match-garment {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 158px;
-  overflow: hidden;
-  padding: 0 0 8px;
-  border: 2px solid var(--line);
-  background: var(--panel);
-  text-align: left;
-}
-
-.match-garment:hover {
-  border-color: var(--line-strong);
-}
-
-.match-garment.selected {
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 2px var(--ink);
-}
-
-.match-garment-image {
-  display: grid;
-  place-items: center;
-  flex: 0 0 104px;
-  min-height: 104px;
-  margin-bottom: 6px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--line);
-}
-
-.match-garment strong,
-.match-garment small {
-  display: block;
-  overflow: hidden;
-  margin: 0 8px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.match-garment strong {
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.match-garment small {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 10px;
-}
-
-.match-check {
-  display: none;
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 18px;
-  height: 18px;
-  background: var(--ink);
-  color: #fff;
-  text-align: center;
-  font-size: 11px;
-  line-height: 18px;
-}
-
-.match-garment.selected .match-check {
-  display: block;
 }
 
 .results {
@@ -1743,31 +1501,6 @@ h1 {
   font-size: 12px;
 }
 
-.comparison-custom-search {
-  margin-top: 8px;
-}
-
-.comparison-custom-groups {
-  max-height: 340px;
-  overflow-y: auto;
-}
-
-.comparison-custom-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  padding: 0 12px 12px;
-}
-
-.comparison-custom-grid .match-garment {
-  min-height: 136px;
-}
-
-.comparison-custom-grid .match-garment-image {
-  flex-basis: 82px;
-  min-height: 82px;
-}
-
 .comparison-photo {
   display: block;
   width: 100%;
@@ -2053,53 +1786,6 @@ input[type='file']::file-selector-button {
   font-weight: 600;
 }
 
-.outfit-picker-groups {
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.outfit-picker {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.outfit-picker-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 6px;
-  border: 2px solid var(--line);
-  cursor: pointer;
-}
-
-.outfit-picker-item:hover {
-  border-color: var(--line-strong);
-}
-
-.outfit-picker-item > span:last-child {
-  min-width: 0;
-}
-
-.outfit-picker-item strong,
-.outfit-picker-item small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.outfit-picker-item strong {
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.outfit-picker-item small {
-  color: var(--muted);
-  font-size: 10px;
-}
-
 .picker-thumb {
   display: grid;
   place-items: center;
@@ -2212,7 +1898,6 @@ input[type='file']::file-selector-button {
 
 /* 图片区域叠一层半调网点，暗示“印出来的” */
 .art-surface,
-.match-garment-image,
 .comparison-option-thumb,
 .detail-garment-art,
 .picker-thumb {
@@ -2220,7 +1905,6 @@ input[type='file']::file-selector-button {
 }
 
 .art-surface::after,
-.match-garment-image::after,
 .comparison-option-thumb::after,
 .detail-garment-art::after,
 .picker-thumb::after {
@@ -2237,7 +1921,6 @@ input[type='file']::file-selector-button {
 /* 实拍照片统一压一点饱和度，混进纸色里不打架 */
 .outfit-cover-photo,
 .comparison-photo,
-.wardrobe-card img,
 .preview-card img {
   filter: saturate(0.9) contrast(1.04);
 }
@@ -2246,26 +1929,6 @@ input[type='file']::file-selector-button {
 .outfit-images,
 .post-outfit-images {
   border-bottom: 2px solid var(--ink);
-}
-
-.card-action {
-  border-top: 1.5px solid var(--ink);
-}
-
-/* 衣橱卡片的删除按钮改成方框，别再用灰色小叉 */
-.subtle-icon {
-  width: 20px;
-  height: 20px;
-  border: 1.5px solid var(--ink);
-  color: var(--ink);
-  font-size: 12px;
-  line-height: 17px;
-  text-align: center;
-}
-
-.subtle-icon:hover {
-  background: var(--ink);
-  color: var(--panel);
 }
 
 /* 侧栏底部小卡 */
@@ -2297,7 +1960,6 @@ input[type='file']::file-selector-button {
 
 /* 选中态统一成 2px 内描边 */
 .mode-card.selected,
-.match-garment.selected,
 .comparison-option.selected {
   box-shadow: inset 0 0 0 2px var(--ink);
 }
@@ -2336,10 +1998,6 @@ input[type='file']::file-selector-button {
 
   .content {
     padding: 26px var(--gutter) 48px;
-  }
-
-  .wardrobe-grid {
-    grid-template-columns: repeat(3, 1fr);
   }
 }
 
@@ -2450,20 +2108,13 @@ input[type='file']::file-selector-button {
     border-bottom: 0;
   }
 
-  .preview-grid,
-  .wardrobe-grid {
+  .preview-grid {
     grid-template-columns: repeat(2, 1fr);
     gap: 10px;
   }
 
-  .art-surface,
-  .wardrobe-card .art-surface {
+  .art-surface {
     height: 138px;
-  }
-
-  .wardrobe-toolbar {
-    align-items: stretch;
-    flex-direction: column;
   }
 
   .search-box {
@@ -2520,29 +2171,12 @@ input[type='file']::file-selector-button {
     padding: 12px;
   }
 
-  .comparison-custom-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .profile-name-form > div {
     flex-wrap: wrap;
   }
 
   .heading-actions {
     width: 100%;
-  }
-
-  .outfit-picker {
-    grid-template-columns: 1fr;
-  }
-
-  .match-wardrobe-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .match-garment-image {
-    flex-basis: 116px;
-    min-height: 116px;
   }
 
   .site-footer {
@@ -2560,11 +2194,6 @@ input[type='file']::file-selector-button {
   justify-content: space-between;
   gap: 10px;
   padding: 0 16px 16px;
-}
-.wardrobe-card-body .subtle-icon {
-  flex-shrink: 0;
-  width: auto;
-  font-size: 13px;
 }
 
 .home-note:has(button) {
