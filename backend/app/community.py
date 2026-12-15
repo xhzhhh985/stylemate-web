@@ -1,16 +1,16 @@
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from app.auth import current_user
+from app.auth import cookie_name, current_user
 from app.database import get_db
-from app.images import image_response, store_image
-from app.models import CommunityOutfit, Outfit, User
+from app.images import image_response, image_url_prefix, store_image
+from app.models import CommunityOutfit, Outfit, PostReaction, User, WithdrawnImage
 
 
 router = APIRouter(prefix="/api/v1/community", tags=["community"])
@@ -67,6 +67,8 @@ class PublicOutfit(BaseModel):
     imageUrl: str | None
     garments: list[dict]
     createdAt: datetime
+    withdrawn: bool
+    likes: int = 0
 
 
 def public_outfit(outfit: CommunityOutfit) -> PublicOutfit:
@@ -84,6 +86,7 @@ def public_outfit(outfit: CommunityOutfit) -> PublicOutfit:
         imageUrl=outfit.image_url,
         garments=outfit.garments,
         createdAt=outfit.created_at,
+        withdrawn=outfit.withdrawn,
     )
 
 
@@ -132,16 +135,33 @@ def save_public_copy(body: OutfitInput, user: User, db: Session, source: Outfit 
 
 
 @router.get("/outfits", response_model=list[PublicOutfit])
-def list_outfits(limit: int = Query(default=100, ge=1, le=100), db: Session = Depends(get_db)) -> list[PublicOutfit]:
+def list_outfits(limit: int = Query(default=100, ge=1, le=100), before: int | None = None,
+                 db: Session = Depends(get_db)) -> list[PublicOutfit]:
+    filters = [CommunityOutfit.withdrawn.is_(False)]
+    if before is not None:
+        filters.append(CommunityOutfit.id < before)
     rows = db.scalars(
         select(CommunityOutfit)
+        .where(*filters)
         .options(selectinload(CommunityOutfit.user).selectinload(User.profile))
         .order_by(CommunityOutfit.id.desc())
         .limit(limit)
     ).all()
-    return [public_outfit(row) for row in rows]
+    posts = [public_outfit(row) for row in rows]
+    counts = dict(db.execute(select(PostReaction.post_id, func.count()).where(
+        PostReaction.kind == "like", PostReaction.post_id.in_([p.id for p in posts])
+    ).group_by(PostReaction.post_id)).all())
+    for post in posts:
+        post.likes = counts.get(post.id, 0)
+    return posts
 
 
 @router.get("/images/{name}")
-def get_image(name: str) -> FileResponse:
-    return image_response(name)
+def get_image(name: str, db: Session = Depends(get_db), session_token: str | None = Cookie(None, alias=cookie_name)) -> FileResponse:
+    url = image_url_prefix + name
+    owner_id = db.scalar(select(CommunityOutfit.user_id).join(WithdrawnImage).where(WithdrawnImage.url == url))
+    if owner_id is not None and (not session_token or current_user(session_token, db).id != owner_id):
+        raise HTTPException(404, "图片不存在")
+    response = image_response(name)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response

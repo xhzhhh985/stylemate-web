@@ -34,3 +34,9 @@ test('对比候选可同时按来源、季节、衣物品类和关键词筛选',
   assert.deepEqual(filterComparisonCandidates(candidates, [1], { source: 'community', season: '夏', garmentCategory: '全部', query: '海边' }).map(outfit => outfit.id), [2])
   assert.deepEqual(filterComparisonCandidates(candidates, [1], { source: 'generated', season: '秋', garmentCategory: '外套', query: '自动' }).map(outfit => outfit.id), [3])
 })
+
+test('关联发布的私人副本不会充当社区对比候选', () => {
+  const rows = [{ ...outfits[0], id: 1, serverId: 42 }, { ...outfits[1], id: -42, serverId: 42 }]
+  const filters = { source: 'community', season: '全部', garmentCategory: '全部', query: '' }
+  assert.deepEqual(filterComparisonCandidates(rows, [1], filters), [rows[1]])
+})

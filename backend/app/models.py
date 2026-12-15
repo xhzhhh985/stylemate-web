@@ -43,6 +43,8 @@ class UserProfile(Base):
 class CommunityOutfit(Base):
     __tablename__ = "community_outfits"
 
+    withdrawn: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -93,3 +95,18 @@ class OutfitItem(PrivatePhoto, Base):
     position: Mapped[int] = mapped_column(primary_key=True)
     garment_id: Mapped[int | None] = mapped_column(ForeignKey("garments.id", ondelete="SET NULL"))
     snapshot: Mapped[dict] = mapped_column(JSON)
+
+
+class PostReaction(Base):
+    __tablename__ = "post_reactions"
+
+    post_id: Mapped[int] = mapped_column(ForeignKey("community_outfits.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+
+
+class WithdrawnImage(Base):
+    __tablename__ = "withdrawn_images"
+
+    url: Mapped[str] = mapped_column(String(500), primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("community_outfits.id", ondelete="CASCADE"), index=True)

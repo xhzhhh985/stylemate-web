@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.auth import router as auth_router
 from app.community import router as community_router
+from app.post_management import router as management_router
 from app.wardrobe import router as wardrobe_router
 
 app = FastAPI(
@@ -10,6 +11,7 @@ app = FastAPI(
 )
 app.include_router(auth_router)
 app.include_router(community_router)
+app.include_router(management_router)
 app.include_router(wardrobe_router)
 
 

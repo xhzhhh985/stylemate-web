@@ -2575,3 +2575,36 @@ input[type='file']::file-selector-button {
   justify-content: space-between;
   margin-bottom: 16px;
 }
+
+/* Public posts and private collections */
+.browse-tabs, .post-actions { flex-wrap: wrap; }
+.post-card { display: flex; flex-direction: column; padding-bottom: 12px; }
+.post-author { text-align: left; padding: 12px; }
+.post-author:disabled { cursor: default; opacity: 1; }
+.post-author:enabled:hover strong { text-decoration: underline; }
+.post-actions {
+  margin-top: auto;
+  padding: 12px 12px 0;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.post-actions button { min-height: 32px; }
+.post-actions button[aria-pressed="true"], .post-actions .danger { color: #b4311c; }
+.post-actions button:disabled { color: var(--muted); }
+.post-actions button:enabled:hover { text-decoration: underline; }
+.author-heading { display: flex; align-items: center; gap: 16px; overflow-wrap: anywhere; }
+.author-heading .profile-avatar { margin: 0; flex-shrink: 0; }
+.collection-links {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-block: 1px solid var(--line);
+  margin-block: 16px;
+}
+.collection-links button { padding: 12px 0; font-size: 12px; }
+.collection-links strong { display: block; font-size: 20px; }
+.collection-links button:hover { background: var(--ink); color: var(--panel); }
+@media (max-width: 620px) {
+  .browse-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .post-actions button { min-height: 40px; }
+}

@@ -1,0 +1,129 @@
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
+
+from app.community import OutfitFields, PublicOutfit, public_outfit
+from app.images import delete_image, read_public_photo
+from app.models import CommunityOutfit, Outfit, PostReaction, WithdrawnImage
+from app.wardrobe import DB, Owner, outfit_view, owned, set_look, snapshot
+
+router = APIRouter(prefix="/api/v1/community", tags=["community"])
+Kind = Literal["like", "favorite"]
+
+
+class PostEdit(OutfitFields):
+    imageUrl: None = None
+
+
+class Visibility(BaseModel):
+    withdrawn: bool
+
+
+class Library(BaseModel):
+    posts: list[PublicOutfit]
+    likes: list[int] = Field(default_factory=list)
+    favorites: list[int] = Field(default_factory=list)
+
+
+@router.get("/me", response_model=Library)
+def library(db: DB, user: Owner):
+    posts = db.scalars(select(CommunityOutfit).where(
+        CommunityOutfit.user_id == user.id
+    ).order_by(CommunityOutfit.id.desc()))
+    result = Library(posts=[public_outfit(row) for row in posts])
+    reactions = db.scalars(select(PostReaction).join(CommunityOutfit).where(
+        PostReaction.user_id == user.id, CommunityOutfit.withdrawn.is_(False)
+    ))
+    for reaction in reactions:
+        target = result.likes if reaction.kind == "like" else result.favorites
+        target.append(reaction.post_id)
+    return result
+
+
+@router.patch("/outfits/{post_id}", response_model=PublicOutfit)
+def edit_post(post_id: int, body: PostEdit, db: DB, user: Owner):
+    row = owned(db, CommunityOutfit, user, post_id)
+    for field, value in body.model_dump(exclude={"imageUrl"}).items():
+        setattr(row, field, value)
+    db.commit()
+    return public_outfit(row)
+
+
+@router.put("/outfits/{post_id}/visibility", response_model=PublicOutfit)
+def visibility(post_id: int, body: Visibility, db: DB, user: Owner):
+    row = owned(db, CommunityOutfit, user, post_id)
+    if row.withdrawn == body.withdrawn:
+        return public_outfit(row)
+    row.withdrawn = body.withdrawn
+    if row.withdrawn:
+        urls = {row.image_url, *(item.get("imageUrl") for item in row.garments)}
+        db.add_all(WithdrawnImage(url=url, post_id=post_id) for url in urls if url)
+    else:
+        db.execute(delete(WithdrawnImage).where(WithdrawnImage.post_id == post_id))
+    db.commit()
+    return public_outfit(row)
+
+
+@router.delete("/outfits/{post_id}", status_code=204)
+def delete_post(post_id: int, db: DB, user: Owner):
+    row = owned(db, CommunityOutfit, user, post_id)
+    photos = [row.image_url, *(g.get("imageUrl") for g in row.garments)]
+    db.execute(update(Outfit).where(Outfit.post_id == post_id).values(post_id=None))
+    db.execute(delete(PostReaction).where(PostReaction.post_id == post_id))
+    db.execute(delete(WithdrawnImage).where(WithdrawnImage.post_id == post_id))
+    db.delete(row)
+    db.commit()
+    for url in photos:
+        delete_image(url)
+
+
+@router.post("/outfits/{post_id}/save")
+def save_to_wardrobe(post_id: int, db: DB, user: Owner):
+    # Lock the post before checking for an existing private copy, including on SQLite.
+    locked = db.execute(update(CommunityOutfit).where(
+        CommunityOutfit.id == post_id, CommunityOutfit.user_id == user.id
+    ).values(title=CommunityOutfit.title))
+    if not locked.rowcount:
+        raise HTTPException(404, "发布记录不存在")
+    existing = db.scalar(select(Outfit).where(Outfit.user_id == user.id, Outfit.post_id == post_id))
+    if existing:
+        return outfit_view(existing, user)
+    post = owned(db, CommunityOutfit, user, post_id)
+    row = Outfit(user_id=user.id, post_id=post.id)
+    for i, garment in enumerate(post.garments):
+        details = {k: v for k, v in garment.items() if k not in ("id", "imageUrl")}
+        row.items.append(snapshot(i, None, details, read_public_photo(garment.get("imageUrl")), -(i + 1)))
+    set_look(row, OutfitFields(
+        title=post.title, scene=post.scene, season=post.season, style=post.style, color=post.color,
+        description=post.description, imageUrl=read_public_photo(post.image_url),
+    ))
+    db.add(row)
+    db.commit()
+    return outfit_view(row, user)
+
+
+@router.put("/outfits/{post_id}/reactions/{kind}", status_code=204)
+def react(post_id: int, kind: Kind, db: DB, user: Owner):
+    post = db.get(CommunityOutfit, post_id)
+    if not post or post.withdrawn:
+        raise HTTPException(404, "穿搭已撤回或删除")
+    key = (post_id, user.id, kind)
+    if not db.get(PostReaction, key):
+        db.add(PostReaction(post_id=post_id, user_id=user.id, kind=kind))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            if not db.get(PostReaction, key):
+                raise
+
+
+@router.delete("/outfits/{post_id}/reactions/{kind}", status_code=204)
+def undo(post_id: int, kind: Kind, db: DB, user: Owner):
+    db.execute(delete(PostReaction).where(
+        PostReaction.user_id == user.id, PostReaction.post_id == post_id, PostReaction.kind == kind
+    ))
+    db.commit()

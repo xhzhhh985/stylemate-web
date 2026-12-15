@@ -24,6 +24,8 @@ export type CommunityPost = {
   imageUrl: string | null
   garments: CommunityGarment[]
   createdAt: string
+  likes: number
+  withdrawn: boolean
 }
 
 export type CommunityDraft = Pick<CommunityPost, 'title' | 'scene' | 'season' | 'description' | 'garments'> & {
@@ -49,8 +51,17 @@ async function communityRequest<T>(path: string, options: RequestInit = {}): Pro
   return response.json() as Promise<T>
 }
 
-export function listCommunityPosts(): Promise<CommunityPost[]> {
-  return communityRequest('/outfits')
+export async function listCommunityPosts(): Promise<CommunityPost[]> {
+  const posts: CommunityPost[] = []
+  let before = ''
+  while (true) {
+    const batch = await communityRequest<CommunityPost[]>('/outfits' + before)
+    const last = batch.at(-1)
+    if (!last || (posts.length && last.id >= posts.at(-1)!.id)) return posts
+    posts.push(...batch)
+    if (batch.length < 100) return posts
+    before = '?before=' + last.id
+  }
 }
 
 export function createCommunityPost(outfit: CommunityDraft): Promise<CommunityPost> {

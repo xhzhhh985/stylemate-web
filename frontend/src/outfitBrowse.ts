@@ -53,7 +53,7 @@ export function filterComparisonCandidates<T extends BrowsableOutfit & { id: num
   return searchOutfits(candidates.filter(outfit =>
     (filters.source === 'all'
       || (filters.source === 'mine' && mine.has(outfit.id))
-      || (filters.source === 'community' && Boolean(outfit.demo || outfit.serverId))
+      || (filters.source === 'community' && Boolean(outfit.demo || (outfit.serverId && !mine.has(outfit.id))))
       || (filters.source === 'generated' && outfit.generated))
     && (filters.season === '全部' || outfit.season === filters.season || outfit.season === '四季')
     && (filters.garmentCategory === '全部' || outfit.garments.some(item => item.category === filters.garmentCategory)),

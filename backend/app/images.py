@@ -65,3 +65,13 @@ def delete_image(url: str | None) -> None:
     name = url.removeprefix(image_url_prefix)
     if file_pattern.fullmatch(name):
         (upload_dir / name).unlink(missing_ok=True)
+
+
+def read_public_photo(url: str | None) -> str | None:
+    if not url:
+        return None
+    name = url.removeprefix(image_url_prefix)
+    if not file_pattern.fullmatch(name) or not (upload_dir / name).is_file():
+        raise HTTPException(409, "发布图片已缺失，未保存穿搭")
+    encoded = base64.b64encode((upload_dir / name).read_bytes()).decode("ascii")
+    return f"data:{media_types[name.rsplit('.', 1)[1]]};base64,{encoded}"
