@@ -7,6 +7,7 @@ import { fetchFeed, type FeedPage } from '../communityApi'
 import { defaults, filterLocal } from '../discovery'
 import DiscoveryFilters from './DiscoveryFilters.vue'
 import CreatorProfile from './CreatorProfile.vue'
+import ReportContent from './ReportContent.vue'
 import PostComments from './PostComments.vue'
 import LookCard from './LookCard.vue'
 import LookDetail from './LookDetail.vue'
@@ -40,6 +41,7 @@ const filters = ref(defaults())
 const detail = ref<Outfit>()
 watch(() => props.linked, post => {
   if (post) {
+    filters.value = defaults()
     detail.value = post
     emit('consumed')
   }
@@ -226,7 +228,8 @@ function remove(post: Outfit) {
       <div v-if="tab === 'posts' && !authorId" class="post-actions">
         <button :disabled="busy || saved(post)" @click="change(post, '/save', 'POST', undefined, '已保存到我的穿搭')">{{ saved(post) ? '已保存' : '保存到我的穿搭' }}</button>
         <button :disabled="busy" @click="emit('edit', post)">编辑</button>
-        <button :disabled="busy" @click="toggleVisibility(post)">{{ post.withdrawn ? '重新发布' : '撤回' }}</button>
+        <span v-if="post.moderation" role="status">已下架 · {{ post.moderation }}</span>
+        <button v-else :disabled="busy" @click="toggleVisibility(post)">{{ post.withdrawn ? '重新发布' : '撤回' }}</button>
         <button class="danger" :disabled="busy" @click="remove(post)">删除</button>
       </div>
     </LookCard>
@@ -252,6 +255,8 @@ function remove(post: Outfit) {
         @click="emit('cache', [detail]); emit('recreate', detail)">{{ detail.garments.length ? '用我的衣橱搭同款' : '仅有照片 · 手动搭同款' }} →</button>
     </template>
     <template #comments>
+      <ReportContent v-if="user && detail.serverId && detail.ownerId && detail.ownerId !== user.id && !detail.withdrawn"
+        :user-id="user.id" :post-id="detail.serverId" />
       <PostComments v-if="detail.serverId && detail.ownerId && !detail.withdrawn" :key="detail.serverId"
         @visit="visit" :post-id="detail.serverId" :owner-id="detail.ownerId" :user-id="user?.id"
         @login="detail = undefined; emit('login')" />

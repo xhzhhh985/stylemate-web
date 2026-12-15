@@ -14,6 +14,7 @@ export type CommunityGarment = {
 }
 
 export type CommunityPost = {
+  moderation: string
   gallery: string[]
   tags: string[]
   id: number

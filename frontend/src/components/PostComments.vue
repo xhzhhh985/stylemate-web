@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
+import ReportContent from './ReportContent.vue'
 import { wardrobeRequest } from '../wardrobeApi'
 
 type Entry = {
@@ -145,12 +146,13 @@ onMounted(() => run(() => load()))
                 </template>
                 <template v-else>
                   <button type="button" :disabled="busy" @click="userId ? reply(entry) : $emit('login')">回复</button>
+                  <ReportContent v-if="userId && userId !== entry.authorId" :user-id="userId" :post-id="postId" :comment-id="entry.id" />
                   <button v-if="userId && userId === entry.authorId" type="button" :disabled="busy" @click="pendingDelete = entry.id">删除</button>
                 </template>
               </div>
             </div>
           </template>
-          <span v-else class="quiet">原评论已删除</span>
+          <span v-else class="quiet">原评论已删除或下架</span>
         </div>
       </template>
       <div v-if="root.replyCount" class="thread">

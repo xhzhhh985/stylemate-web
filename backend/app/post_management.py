@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from app.community import OutfitFields, PublicOutfit, photo_urls, posts_with_likes, public_outfit
 from app.images import delete_image, read_public_photo, store_image
 from app.inbox import notify
-from app.models import Notice
+from app.models import Notice, Review
 from app.models import CommunityOutfit, Outfit, PostComment, PostReaction, WithdrawnImage
 from app.wardrobe import DB, Look, Owner, outfit_view, owned, selected_items, set_look, snapshot
 
@@ -89,6 +89,8 @@ def edit_post(post_id: int, body: Look, db: DB, user: Owner):
 @router.put("/outfits/{post_id}/visibility", response_model=PublicOutfit)
 def visibility(post_id: int, body: Visibility, db: DB, user: Owner):
     row = owned(db, CommunityOutfit, user, post_id)
+    if row.moderation:
+        raise HTTPException(409, "该帖已下架，需由管理员解除限制")
     if row.withdrawn == body.withdrawn:
         return public_outfit(row)
     row.withdrawn = body.withdrawn
@@ -105,6 +107,7 @@ def delete_post(post_id: int, db: DB, user: Owner):
     row = owned(db, CommunityOutfit, user, post_id)
     photos = photo_urls(row)
     db.execute(update(Outfit).where(Outfit.post_id == post_id).values(post_id=None))
+    db.execute(update(Review).where(Review.post_id == post_id).values(post_id=None, resolved=True))
     db.execute(delete(Notice).where(Notice.post_id == post_id))
     db.execute(delete(PostComment).where(PostComment.post_id == post_id))
     db.execute(delete(PostReaction).where(PostReaction.post_id == post_id))

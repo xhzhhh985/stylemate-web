@@ -8,6 +8,11 @@ const props = defineProps<{ post: Outfit }>()
 const emit = defineEmits<{ close: []; author: []; tag: [value: string]; compare: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const item = ref<Garment>()
+let touchX = 0
+function swipe(event: TouchEvent) {
+  const end = event.changedTouches[0]
+  if (end && Math.abs(end.clientX - touchX) > 60) step(end.clientX < touchX ? 1 : -1)
+}
 const index = ref(0)
 const photos = computed(() => [props.post.imageUrl, ...(props.post.gallery ?? [])].filter((url): url is string => !!url))
 function step(delta: number) {
@@ -41,7 +46,7 @@ function inspect(g: Garment) {
           <button class="outline-button reset" @click="item = undefined">← 查看整套</button>
         </template>
         <template v-else-if="photos.length > 1">
-          <img :src="photos[index]" :alt="post.title + ' · ' + (index+1)" />
+          <img @touchstart="touchX = $event.touches[0]?.clientX ?? 0" @touchend="swipe" :src="photos[index]" :alt="post.title + ' · ' + (index+1)" />
           <div class="slides"><button aria-label="上一张" @click="step(-1)">←</button>
             <span aria-live="polite">{{ index + 1 }} / {{ photos.length }}</span>
             <button aria-label="下一张" @click="step(1)">→</button></div>

@@ -87,6 +87,7 @@ class PublicOutfit(BaseModel):
     tags: list[str]
     garments: list[dict]
     createdAt: datetime
+    moderation: str
     withdrawn: bool
     likes: int = 0
 
@@ -107,6 +108,7 @@ def public_outfit(outfit: CommunityOutfit) -> PublicOutfit:
         gallery=outfit.gallery, tags=outfit.topics.split(),
         garments=outfit.garments,
         createdAt=outfit.created_at,
+        moderation=outfit.moderation,
         withdrawn=outfit.withdrawn,
     )
 

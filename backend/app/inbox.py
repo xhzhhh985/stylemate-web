@@ -16,7 +16,10 @@ def notify(db, recipient, actor, kind, post=None, comment=None):
 
 
 def visible(user_id):
-    return (Notice.recipient_id == user_id, or_(Notice.post_id.is_(None),
+    return (Notice.recipient_id == user_id,
+            or_(Notice.comment_id.is_(None), Notice.comment_id.in_(
+                select(PostComment.id).where(PostComment.hidden.is_(False), PostComment.body.is_not(None)))),
+            or_(Notice.post_id.is_(None),
             Notice.post_id.in_(select(Post.id).where(Post.withdrawn.is_(False)))))
 
 

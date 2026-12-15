@@ -64,6 +64,7 @@ class AvatarRequest(BaseModel):
 
 
 class PublicUser(BaseModel):
+    isAdmin: bool
     id: int
     username: str
     nickname: str
@@ -74,6 +75,7 @@ class PublicUser(BaseModel):
 def public_user(user: User) -> PublicUser:
     return PublicUser(
         id=user.id,
+        isAdmin=user.is_admin,
         username=user.username,
         nickname=user.profile.nickname,
         avatarUrl=user.profile.avatar_url,

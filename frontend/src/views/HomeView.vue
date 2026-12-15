@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import OutfitEditor from '../components/OutfitEditor.vue'
 import { recreate } from '../recreate'
+import AdminPanel from '../components/AdminPanel.vue'
 import InteractionInbox from '../components/InteractionInbox.vue'
 import CreatorProfile from '../components/CreatorProfile.vue'
 import CommunityPanel from '../components/CommunityPanel.vue'
@@ -18,7 +19,7 @@ import { demoItems, demoOutfits } from '../demoData'
 import { wardrobeRequest } from '../wardrobeApi'
 import { legacyData, outfitsKey, loadWardrobe, wardrobeKey } from '../wardrobeStorage'
 
-type Page = 'home' | 'wardrobe' | 'match' | 'community' | 'profile' | 'compare'
+type Page = 'home' | 'wardrobe' | 'match' | 'community' | 'profile' | 'compare' | 'admin'
 type Mode = 'item' | 'text' | 'photo'
 
 function initialItems(scope = 'guest'): Garment[] {
@@ -190,7 +191,7 @@ async function useAccount(user: AuthUser | null) {
   favorites.value = []
   liked.value = []
   communitySearch.value = query.value = photoName.value = ''
-  if (page.value === 'compare') page.value = 'home'
+  if (page.value === 'compare' || page.value === 'admin') page.value = 'home'
   if (user) {
     try { legacy.value = legacyData(user.id, localStorage) }
     catch { notify('无法读取旧版衣橱，本地数据未改动') }
@@ -434,9 +435,11 @@ watch([page, compareMode, compareSource, compareQuery], (_, __, cleanup) => {
 const comparisonSlots = computed(() => [compareBase.value, compareMode.value === 'custom' ? customOutfit.value : compareCandidate.value])
 function seasonLabel(season: string) { return season === '四季' || season === '混合' ? season : `${season}季` }
 function toggleCustomItem(id: number) {
+  if (customItemIds.value.length >= 12 && !customItemIds.value.includes(id)) return notify('每套最多 12 件，请先移除一件')
   customItemIds.value = customItemIds.value.includes(id) ? customItemIds.value.filter(itemId => itemId !== id) : [...customItemIds.value, id]
 }
 function startRemake(post: Outfit) {
+  if (post.withdrawn) return
   openComparison(post)
   compareMode.value = 'custom'
   const result = recreate(post, items.value)
@@ -446,7 +449,11 @@ function startRemake(post: Outfit) {
 }
 function saveCustom() {
   if (!customOutfit.value || !compareBase.value) return
-  seed.value = { ...customOutfit.value, scene: compareBase.value.scene, style: compareBase.value.style }
+  seed.value = {
+    ...customOutfit.value, scene: compareBase.value.scene,
+    style: compareBase.value.style ?? customOutfit.value.style,
+    season: customOutfit.value.season === '四季' ? compareBase.value.season : customOutfit.value.season,
+  }
   showAddOutfit.value = true
 }
 function openComparison(outfit: Outfit) {
@@ -745,7 +752,7 @@ function chooseWardrobePhoto(event: Event) {
     </aside>
 
     <div class="main-column">
-      <header class="topbar"><div class="shell-inner"><div class="mobile-brand">StyleMate <span>衣搭智选</span></div><div class="breadcrumb">我的空间 <span>/</span> {{ page === 'compare' ? '穿搭对比' : navigation.find(link => link.id === page)?.label }}</div><div class="top-actions"><InteractionInbox v-if="authUser && !previewLook" :key="authUser.id" :user-id="authUser.id" @post="showLinkedPost" @author="openCollection('community', $event)" /><span class="demo-pill"><span></span> {{ authOffline ? '后端未连接' : '演示版本' }}</span><button v-if="!authUser" :disabled="authLoading || pending" class="auth-top-button" type="button" @click="openAuth('login')">{{ authLoading ? '检查账号…' : '登录 / 注册' }}</button><span v-else class="auth-top-name">{{ authUser.username }}</span><button class="avatar" type="button" aria-label="查看我的资料" @click="navigate('profile')"><img v-if="authUser?.avatarUrl" :src="authUser.avatarUrl" alt="" /><span v-else>{{ displayName[0] }}</span></button></div></div></header>
+      <header class="topbar"><div class="shell-inner"><div class="mobile-brand">StyleMate <span>衣搭智选</span></div><div class="breadcrumb">我的空间 <span>/</span> {{ page === 'compare' ? '穿搭对比' : page === 'admin' ? '内容管理' : navigation.find(link => link.id === page)?.label }}</div><div class="top-actions"><InteractionInbox v-if="authUser && !previewLook" :key="authUser.id" :user-id="authUser.id" @post="showLinkedPost" @author="openCollection('community', $event)" /><span class="demo-pill"><span></span> {{ authOffline ? '后端未连接' : '演示版本' }}</span><button v-if="!authUser" :disabled="authLoading || pending" class="auth-top-button" type="button" @click="openAuth('login')">{{ authLoading ? '检查账号…' : '登录 / 注册' }}</button><span v-else class="auth-top-name">{{ authUser.username }}</span><button class="avatar" type="button" aria-label="查看我的资料" @click="navigate('profile')"><img v-if="authUser?.avatarUrl" :src="authUser.avatarUrl" alt="" /><span v-else>{{ displayName[0] }}</span></button></div></div></header>
 
       <main class="content">
         <div v-if="authLoading || loadingWardrobe" class="home-note" role="status">正在读取衣橱…</div>
@@ -756,7 +763,7 @@ function chooseWardrobePhoto(event: Event) {
           <div><strong>发现本浏览器的旧衣橱</strong><p>{{ legacy.garments.length }} 件衣物 · {{ legacy.outfits.length }} 套穿搭。导入后保留原始数据，仅本人可见。</p></div>
           <button class="outline-button" type="button" :disabled="pending" @click="importOld">导入到我的账号</button>
         </div>
-        <template v-if="!authLoading && !loadingWardrobe && (!syncError || page === 'profile' || page === 'community')">
+        <template v-if="!authLoading && !loadingWardrobe && (!syncError || page === 'admin' || page === 'profile' || page === 'community')">
         <div v-if="page === 'community' || (page === 'compare' && compareReturnPage === 'community')" v-show="page === 'community'">
           <CommunityPanel @recreate="startRemake" :linked="inboxPost" @consumed="inboxPost = undefined" :key="authUser?.id ?? 0"
             v-model:tab="browseTab" v-model:search="communitySearch" v-model:author-id="authorId"
@@ -866,7 +873,12 @@ function chooseWardrobePhoto(event: Event) {
           <div v-else class="empty-state"><h3>这套穿搭已不存在</h3><button class="primary-button" type="button" @click="returnFromComparison">返回列表</button></div>
         </template>
 
+        <template v-else-if="page === 'admin' && authUser?.isAdmin">
+          <button class="compare-back" @click="navigate('profile')">← 返回我的资料</button>
+          <AdminPanel :user-id="authUser.id" @changed="refreshCommunity" />
+        </template>
         <template v-else-if="page === 'profile'">
+          <button v-if="authUser?.isAdmin" class="outline-button" type="button" @click="navigate('admin')">进入管理后台 →</button>
           <div class="eyebrow">MY PROFILE · 只属于你的空间</div><div class="page-heading"><div><h1>我的资料<span class="heading-spark">✳</span></h1><p>了解你的喜好，为日常穿搭留下更多灵感。</p></div></div>
           <div class="profile-layout">
             <section class="profile-card">

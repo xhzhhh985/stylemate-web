@@ -1,4 +1,4 @@
-export type AuthUser = { id: number; username: string; nickname: string; avatarUrl: string | null; created_at: string }
+export type AuthUser = { isAdmin: boolean; id: number; username: string; nickname: string; avatarUrl: string | null; created_at: string }
 
 export class AuthApiError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
