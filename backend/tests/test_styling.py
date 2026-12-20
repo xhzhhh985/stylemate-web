@@ -35,3 +35,30 @@ class StylingTest(ApiFixture):
         for change in [dict(required=[100]), dict(target=dict(valid=True, season="秋")), dict(looks=[[ids[0]]])]:
             self.assertEqual(self.author.post(AI+"rank", json=dict(body, **change)).status_code, 422)
 
+
+    def test_remote_rank_cannot_introduce_other_items_or_send_photos(self):
+        from app.styling import Choice, Ranking
+        from test_wardrobe import SHIRT
+        ids = [self.author.post("/api/v1/garments", json=dict(SHIRT, category=c, name="private-name")).json()["id"]
+               for c in ["上衣", "下装"]]
+        body = dict(looks=[ids], target=dict(valid=True, season="春"))
+        with patch("app.styling.ask", return_value=("zhipu", Ranking(
+                picks=[Choice(index=6, reason="季节协调")]))) as ask:
+            result = self.author.post(AI+"rank", json=body).json()
+            self.assertEqual(result, dict(source="fallback", picks=[]))
+            prompt = ask.call_args.args[2]
+            self.assertNotIn("private-name", prompt)
+            self.assertNotIn("image", prompt)
+            self.assertNotIn("base64", prompt)
+
+    def test_unknown_and_non_image_inputs(self):
+        from app.styling import Tags
+        with patch("app.styling.ask", return_value=("zhipu", Tags(status="unknown"))) as ask:
+            for _ in range(5):
+                invalid = self.author.post(AI+"identify", json=dict(image="data:image/png;base64,AAAA", purpose="product"))
+                self.assertEqual(invalid.status_code, 422)
+            ask.assert_not_called()
+            result = self.author.post(AI+"identify", json=dict(image=PNG_ONE_PIXEL, purpose="garment"))
+            self.assertEqual(result.json()["tags"]["status"], "unknown")
+            self.assertTrue(ask.call_args.args[-1].startswith("data:image/jpeg;base64,"))
+

@@ -3,6 +3,7 @@ export async function wardrobeRequest<T>(
 ): Promise<T> {
   const response = await fetch('/api/v1/' + path, {
     method, cache: 'no-store',
+    ...(path.startsWith('ai/') ? {signal: AbortSignal.timeout(20_000)} : {}),
     headers: { 'Content-Type': 'application/json', 'X-StyleMate-User': String(userId) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).catch(() => { throw new Error('无法连接服务器，请检查网络后重试') })

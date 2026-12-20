@@ -1,6 +1,8 @@
 """The only outbound gateway for styling. No SDK retries or paid alternatives."""
 import asyncio
+import logging
 import os
+from uuid import uuid4
 import time
 from collections import deque
 from threading import Lock
@@ -52,6 +54,9 @@ async def ask(uid: int, instruction: str, content: str, schema: type[T], mock: d
         return "mock", schema.model_validate(mock)
     if not reserve(uid):
         return "limited", None
+    request_id = uuid4().hex
+    started = time.monotonic()
+    status = "error"
     try:
         parts = [{"type": "text", "text": content}]
         if image:
@@ -64,6 +69,7 @@ async def ask(uid: int, instruction: str, content: str, schema: type[T], mock: d
             response = await asyncio.wait_for(client.post(
                 URL, json=payload, headers={"Authorization": "Bearer " + os.environ["AI_API_KEY"]}
             ), timeout=12)
+        status = str(response.status_code)
         if response.status_code == 429:
             return "limited", None
         response.raise_for_status()
@@ -73,6 +79,8 @@ async def ask(uid: int, instruction: str, content: str, schema: type[T], mock: d
             TypeError, KeyError, IndexError):
         return "fallback", None
     finally:
+        logging.getLogger(__name__).info("request=%s elapsed_ms=%d status=%s",
+                                         request_id, (time.monotonic() - started) * 1000, status)
         with _lock:
             _busy -= 1
 

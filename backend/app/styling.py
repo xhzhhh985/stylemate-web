@@ -4,6 +4,7 @@ from io import BytesIO
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
+from starlette.concurrency import run_in_threadpool
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
@@ -56,7 +57,7 @@ def status(user: Owner):
 
 @router.post("/identify")
 async def identify(body: Photo, user: Owner):
-    image = sanitized_image(body.image)
+    image = await run_in_threadpool(sanitized_image, body.image)
     source, tags = await ask(
         user.id, "识别单件服饰。多件返回status=multiple，非服饰返回unknown。"
         "单件返回status=ok，name简短中文名，category上衣/下装/外套/鞋子/连衣裙/配饰，"

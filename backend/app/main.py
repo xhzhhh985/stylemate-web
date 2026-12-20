@@ -25,11 +25,10 @@ app.include_router(discovery_router)
 app.include_router(management_router)
 app.include_router(wardrobe_router)
 app.include_router(social_router)
+app.include_router(styling_router)
+app.include_router(trials_router)
 
 
 @app.get("/api/v1/health", tags=["health"])
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
-
-app.include_router(styling_router)
-app.include_router(trials_router)

@@ -30,7 +30,7 @@ class UserMigrationTest(unittest.TestCase):
             engine = create_engine(database_url)
             try:
                 tables = set(inspect(engine).get_table_names())
-                self.assertTrue({"users", "user_profiles", "community_outfits", "outfit_photos", "notices", "reviews", "follows", "post_comments", "post_reactions", "withdrawn_images", "garments", "outfits", "outfit_items", "alembic_version"} <= tables)
+                self.assertTrue({"try_on_products", "try_on_drafts", "try_on_items", "try_on_operations", "users", "user_profiles", "community_outfits", "outfit_photos", "notices", "reviews", "follows", "post_comments", "post_reactions", "withdrawn_images", "garments", "outfits", "outfit_items", "alembic_version"} <= tables)
                 columns = {column["name"] for column in inspect(engine).get_columns("users")}
                 self.assertIn("password_hash", columns)
                 self.assertNotIn("password", columns)

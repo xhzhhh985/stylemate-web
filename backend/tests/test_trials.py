@@ -55,3 +55,17 @@ class TrialsTest(ApiFixture):
         self.assertEqual(self.author.post(self.path,json=self.request).status_code,409)
         self.assertEqual(self.author.get(G).json(),[])
 
+
+    def test_relink_and_cleanup(self):
+        buy = dict(requestKey="buy-only",drafts={})
+        record = self.author.post(self.path,json=buy).json()
+        self.author.delete(G+"/"+str(record["garmentId"]))
+        self.assertEqual(self.author.post(self.path,json=self.request).status_code,409)
+        other = self.author.post(G,json=self.body["product"]).json()["id"]
+        reply = self.author.post(self.path,json=dict(self.request,linkId=other))
+        self.assertEqual(reply.status_code,200)
+        self.assertEqual(reply.json()["garmentId"],other)
+        self.assertEqual(self.author.delete(D+"/3?version=1").status_code,204)
+        self.assertEqual(self.author.get(self.rows[0]["product"]["imageUrl"]).status_code,404)
+        self.assertEqual(len(self.author.get(O).json()),2)
+
