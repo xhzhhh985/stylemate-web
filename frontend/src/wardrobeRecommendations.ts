@@ -50,7 +50,7 @@ function lookScore(items: WardrobeItem[], anchor: WardrobeItem): number {
 export function recommendFromWardrobe<T extends WardrobeItem>(
   items: readonly T[], target: MatchTarget & { styleFilter?: string }, anchorId?: number, limit = 8,
 ): WardrobeLook<T>[] {
-  const anchors = items.filter(item => (!anchorId || item.id === anchorId) && fitsAnchor(item, target))
+  const anchors = items.filter(item => (anchorId === undefined || item.id === anchorId) && fitsAnchor(item, target))
   const found = new Map<string, WardrobeLook<T>>()
 
   for (const anchor of anchors) {
@@ -122,4 +122,17 @@ export function recommendFromWardrobeSelection<T extends WardrobeItem>(
   return recommendFromWardrobe(ordered, anchor, anchor.id, Number.POSITIVE_INFINITY)
     .filter(look => required.every(item => look.garments.some(garment => garment.id === item.id)))
     .slice(0, limit)
+}
+
+/** ID zero is reserved for the unowned product, never a saved garment. */
+export function recommendProduct<T extends WardrobeItem>(items:readonly T[], product:T, trial:boolean) {
+  const pool = trial ? [product,...items] : items
+  const target = {category:product.category,season:product.season,color:trial?product.color:''}
+  const looks = recommendFromWardrobe(pool,target,trial?product.id:undefined,Infinity)
+  const score = (look:WardrobeLook<T>)=>{
+    const anchor = look.garments.find(i=>i.category===product.category)!
+    return Number(anchor.color===product.color)*2 + Number(anchor.style===product.style)
+  }
+  for(const look of looks) look.garments.sort((a,b)=>Number(b.category===product.category)-Number(a.category===product.category))
+  return looks.sort((a,b)=>score(b)-score(a)).slice(0,8)
 }

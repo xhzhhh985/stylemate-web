@@ -16,7 +16,7 @@ import { parseTextTarget } from '../matchRules'
 import { comparisonCandidates, filterComparisonCandidates, publishedOutfits } from '../outfitBrowse'
 import { AuthApiError, getMe, login, logout, register, removeAvatar, updateNickname, uploadAvatar, type AuthUser } from '../authApi'
 import { fetchFeed, fromCommunityPost, listCommunityPosts, type CommunityPost, type FeedPage } from '../communityApi'
-import { recommendFromWardrobe, recommendFromWardrobeSelection, wardrobeSelectionIssue } from '../wardrobeRecommendations'
+import { recommendProduct, recommendFromWardrobe, recommendFromWardrobeSelection, wardrobeSelectionIssue } from '../wardrobeRecommendations'
 import { demoItems, demoOutfits } from '../demoData'
 import { wardrobeRequest } from '../wardrobeApi'
 import { legacyData, outfitsKey, loadWardrobe, wardrobeKey } from '../wardrobeStorage'
@@ -112,6 +112,13 @@ const query = ref('')
 const photoName = ref('')
 const photoImage = ref('')
 const photoStyle = ref('休闲')
+const photoUse = ref<'try'|'similar'>('try')
+const product = computed<Garment>(()=>({
+  id:0, name:photoName.value.trim(), category:photoCategory.value, style:photoStyle.value,
+  season:photoSeason.value, color:photoColor.value, tone:colorTones[photoColor.value] || '#777777',
+  surface:'#eee9df',imageUrl:photoImage.value,
+}))
+const trial = computed(()=>mode.value==='photo' && photoUse.value==='try')
 let photoTicket = 0
 function applyPhoto(fields: Partial<Garment>) {
   if (fields.name) photoName.value = fields.name
@@ -339,7 +346,9 @@ type Target = Goal
 const recommendationTarget = computed<Target | null>(() => {
   if (confirmed.value) return confirmed.value
   if (mode.value === 'item') return selectedItem.value ?? null
-  if (mode.value === 'photo') return photoName.value ? { name: photoName.value, category: photoCategory.value, color: photoColor.value, season: photoSeason.value } : null
+  if (mode.value === 'photo') return photoImage.value && product.value.name ? {
+    name:product.value.name,category:photoCategory.value,color:trial.value ? photoColor.value : '',season:photoSeason.value,
+  } : null
   return parseTextTarget(query.value, categories.slice(1), outfits.value.flatMap(outfit => [outfit.title, outfit.scene, outfit.description, outfit.style ?? '', ...outfit.garments.flatMap(item => [item.name, item.style])]))
 })
 
@@ -356,17 +365,19 @@ const outfits = computed<Outfit[]>(() => {
 const generatedOutfits = computed<Outfit[]>(() => {
   const target = recommendationTarget.value
   if (!target || !confirmed.value) return []
-  const anchorId = mode.value === 'item' ? selectedItem.value?.id : undefined
+  const anchorId = trial.value ? 0 : mode.value === 'item' ? selectedItem.value?.id : undefined
   const looks = mode.value === 'item'
     ? recommendFromWardrobeSelection(items.value, selectedMatchIds.value)
-    : recommendFromWardrobe(items.value, {...target,styleFilter:target.style})
+    : mode.value === 'photo'
+      ? recommendProduct(items.value,product.value,trial.value)
+      : recommendFromWardrobe(items.value, {...target,styleFilter:target.style})
   return looks.map((look, index) => {
     const anchor = look.garments.find(item => item.id === anchorId) ?? look.garments.find(item =>
       (!target.category || item.category === target.category) && (!target.color || item.color === target.color),
     ) ?? look.garments[0]!
     return {
       id: -10_000_000_000 - index,
-      title: `${anchor.name}搭配 ${index + 1}`,
+      title: `${trial.value ? '未购 · ':''}${anchor.name}搭配 ${index + 1}`,
       scene: target.scene || '日常',
       season: target.season || (anchor.season === '四季' ? look.garments.find(item => item.season !== '四季')?.season ?? '四季' : anchor.season),
       color: anchor.color,
@@ -523,7 +534,7 @@ const rankLabel = ref('本地规则')
 const sorted = ref<Outfit[]>([])
 const recommendedOutfits = computed(() => sorted.value)
 let generation = 0
-watch([query, mode, photoName, photoColor, photoSeason, photoCategory, photoStyle, selectedMatchIds, items, () => authUser.value?.id], () => {
+watch([query, mode, photoUse, photoImage, photoName, photoColor, photoSeason, photoCategory, photoStyle, selectedMatchIds, items, () => authUser.value?.id], () => {
   generation++
   matching.value = resultVisible.value = false
   confirmed.value = proposal.value = undefined
@@ -542,6 +553,7 @@ function explainGap(target: Goal) {
       return '无法按原条件搭出整套。是否只将'+target.color+'色换为'+alternative.color+'色？'
     }
   }
+  if (mode.value==='photo' && !trial.value && !available.some(g=>g.category===target.category)) return '衣橱没有合适的同类单品，可以切换到购买前试搭。'
   if (!available.length) return '没有符合指定季节的衣物，请调整季节或录入衣物。'
   if (target.style && !available.some(i=>i.style===target.style)) return '缺少符合条件的'+target.style+'风格单品，请调整风格或补充衣物。'
   if (mode.value === 'text' && target.category && !available.some(i=>i.category===target.category && (!target.color||i.color===target.color))) return '缺少符合条件的'+target.color+target.category+'，请修改需求或补充衣物。'
@@ -592,6 +604,7 @@ async function runMatch(accepted?: Goal) {
     sorted.value = candidates.slice(0,3)
     if (uid) {
       const data = await wardrobeRequest<{source:string;picks:{index:number;reason:string}[]}>(uid,'ai/rank','POST',{
+        product:trial.value ? {category:photoCategory.value,color:photoColor.value,season:photoSeason.value,style:photoStyle.value} : undefined,
         looks:candidates.map(o=>o.garments.map(g=>g.id)), required:mode.value==='item'?selectedMatchIds.value:[],
         target:{valid:true,category:goal.category||undefined,color:goal.color||undefined,season:goal.season||undefined,
           style:mode.value==='text'?goal.style:undefined,scene:goal.scene},
@@ -908,6 +921,10 @@ function chooseWardrobePhoto(event: Event) {
             <div class="match-input" v-else><label class="upload-zone"><span>↑</span><strong>{{ photoName || '选择一张商品图片' }}</strong><small>单张限 1 MB，登录后可识别或手动选择标签</small><input type="file" accept="image/*" @change="choosePhoto" /></label>
               <img v-if="photoImage" :src="photoImage" alt="商品预览" style="width:100%;height:180px;object-fit:contain" />
               <IdentifyPhoto v-if="authUser" :uid="authUser.id" :image="photoImage" purpose="product" @apply="applyPhoto" />
+              <div v-if="photoImage" class="mode-grid" style="grid-template-columns:1fr 1fr;margin:1rem 0">
+                <button type="button" class="mode-card" :class="{selected:trial}" @click="photoUse='try'"><strong>购买前试搭</strong><small>用商品搭配我的衣物</small></button>
+                <button type="button" class="mode-card" :class="{selected:!trial}" @click="photoUse='similar'"><strong>寻找相似款</strong><small>同类同季，优先同色同风格</small></button>
+              </div>
               <label v-if="photoImage">商品名称<input v-model="photoName" maxlength="50" /></label>
               <label v-if="photoImage">风格<select v-model="photoStyle"><option v-for="s in ['休闲','通勤','运动','简约','复古','甜美','正式']" :key="s">{{s}}</option></select></label><div class="tag-fields"><label>品类<select v-model="photoCategory"><option v-for="category in categories.slice(1)" :key="category">{{ category }}</option></select></label><label>颜色<select v-model="photoColor"><option v-for="color in Object.keys(colorTones)" :key="color">{{ color }}</option></select></label><label>季节<select v-model="photoSeason"><option v-for="season in ['春', '夏', '秋', '冬', '四季']" :key="season">{{ season }}</option></select></label></div></div>
             <p v-if="mode !== 'text' && matchError" class="match-error" role="alert">{{ matchError }}</p><div v-if="proposal" class="inline-notice"><strong>{{describeGoal(proposal)}}</strong>
@@ -915,7 +932,7 @@ function chooseWardrobePhoto(event: Event) {
               <button type="button" class="secondary-button" @click="keepGoal">保持原条件</button></div>
             <button class="primary-button match-submit" type="button" :disabled="matching" @click="runMatch()">{{matching?'正在匹配…':'看看推荐搭配'}} <span>→</span></button></section>
             <aside class="match-aside"><span class="aside-star">✦</span><span class="eyebrow">HOW IT WORKS</span><h3>推荐有依据，<br />搭配更安心。</h3><p>先按品类、颜色、季节筛选，再参考开源穿搭数据的类别统计，用衣橱中的真实衣物组合。风格作为参考，不代替你的选择。</p><div class="rule-list"><span>01 <strong>选择目标衣物</strong></span><span>02 <strong>核对衣物标签</strong></span><span>03 <strong>查看完整搭配</strong></span></div></aside></div>
-          <section v-if="resultVisible" class="results"><div class="section-heading"><div><span class="eyebrow">MATCH RESULTS</span><h2>为你找到 {{ recommendedOutfits.length }} 套搭配</h2></div><span class="result-note">{{rankLabel}}</span></div><p v-if="mode === 'text' && recommendationTarget && (!recommendationTarget.category || !recommendationTarget.color || !recommendationTarget.season)" class="inline-notice">已按识别出的关键词模糊筛选；还可加入品类或季节缩小范围。</p><div v-if="recommendedOutfits.length" class="outfit-grid"><article v-for="outfit in recommendedOutfits" :key="outfit.id" class="outfit-card"><button class="outfit-open" type="button" @click="openComparison(outfit)"><div class="outfit-images"><img v-if="outfit.imageUrl" class="outfit-cover-photo" :src="outfit.imageUrl" :alt="outfit.title" /><template v-else><div v-for="item in outfit.garments.slice(0, 3)" :key="item.id" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" compact /></div></template></div><div class="outfit-body"><span>{{ outfit.scene }} · {{ seasonLabel(outfit.season) }}</span><h3>{{ outfit.title }}</h3><p>{{ outfit.description }}</p></div></button><button type="button" class="secondary-button" @click="saveRecommended(outfit)">保存穿搭</button></article></div><div v-else class="empty-state"><span>✧</span><h3>还没有符合标签的搭配</h3><p>可以在“我的衣橱”录入更多衣物，或录入一整套穿搭。</p></div></section>
+          <section v-if="resultVisible" class="results"><div class="section-heading"><div><span class="eyebrow">MATCH RESULTS</span><h2>为你找到 {{ recommendedOutfits.length }} 套搭配</h2></div><span class="result-note">{{rankLabel}}</span></div><p v-if="mode === 'text' && recommendationTarget && (!recommendationTarget.category || !recommendationTarget.color || !recommendationTarget.season)" class="inline-notice">已按识别出的关键词模糊筛选；还可加入品类或季节缩小范围。</p><div v-if="recommendedOutfits.length" class="outfit-grid"><article v-for="outfit in recommendedOutfits" :key="outfit.id" class="outfit-card"><button class="outfit-open" type="button" @click="openComparison(outfit)"><div class="outfit-images"><img v-if="outfit.imageUrl" class="outfit-cover-photo" :src="outfit.imageUrl" :alt="outfit.title" /><template v-else><div v-for="item in outfit.garments.slice(0, 3)" :key="item.id" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" compact /></div></template></div><div class="outfit-body"><span>{{ outfit.scene }} · {{ seasonLabel(outfit.season) }}</span><h3>{{ outfit.title }}</h3><p>{{ outfit.description }}</p></div></button><button v-if="!trial" type="button" class="outline-button" @click="saveRecommended(outfit)">保存穿搭</button></article></div><div v-else class="empty-state"><span>✧</span><h3>还没有符合标签的搭配</h3><p>可以在“我的衣橱”录入更多衣物，或录入一整套穿搭。</p></div></section>
         </template>
 
         <template v-else-if="page === 'compare'">
