@@ -22,3 +22,16 @@ class StylingTest(ApiFixture):
         for value in ["http://not-an-image", PNG_ONE_PIXEL[:34]]:
             self.assertEqual(self.author.post(AI+"identify", json=dict(data, image=value)).status_code, 422)
 
+
+    @patch.dict(os.environ, AI_MODE="mock")
+    def test_rank_checks_owner_and_conditions(self):
+        from test_wardrobe import SHIRT
+        ids = [self.author.post("/api/v1/garments", json=dict(SHIRT, category=c)).json()["id"]
+               for c in ["上衣", "下装"]]
+        body = dict(looks=[ids], target=dict(valid=True, season="春"))
+        self.assertEqual(self.author.post(AI+"rank", json=body).json()["picks"][0]["index"], 0)
+        self.reader.post("/api/v1/auth/register", json=dict(username="other", nickname="乙", password="test-password"))
+        self.assertEqual(self.reader.post(AI+"rank", json=body).status_code, 404)
+        for change in [dict(required=[100]), dict(target=dict(valid=True, season="秋")), dict(looks=[[ids[0]]])]:
+            self.assertEqual(self.author.post(AI+"rank", json=dict(body, **change)).status_code, 422)
+

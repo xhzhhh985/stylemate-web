@@ -48,14 +48,15 @@ function lookScore(items: WardrobeItem[], anchor: WardrobeItem): number {
 
 /** Recommend only real wardrobe items. Dataset counts rank options; garment rules keep outfits wearable. */
 export function recommendFromWardrobe<T extends WardrobeItem>(
-  items: readonly T[], target: MatchTarget, anchorId?: number, limit = 8,
+  items: readonly T[], target: MatchTarget & { styleFilter?: string }, anchorId?: number, limit = 8,
 ): WardrobeLook<T>[] {
   const anchors = items.filter(item => (!anchorId || item.id === anchorId) && fitsAnchor(item, target))
   const found = new Map<string, WardrobeLook<T>>()
 
   for (const anchor of anchors) {
     const pool = items.filter(item => item.id !== anchor.id && inSeason(item, target.season) && compatibleSeason(anchor, item))
-    const options = (category: string) => pool.filter(item => item.category === category).slice(0, 4)
+    const options = (category: string) => pool.filter(item => item.category === category)
+      .sort((a,b) => Number(b.style === target.styleFilter) - Number(a.style === target.styleFilter))
     const bases: T[][] = []
     if (anchor.category === '连衣裙') bases.push([anchor])
     else if (anchor.category === '上衣') bases.push(...options('下装').map(item => [anchor, item]))
@@ -80,7 +81,7 @@ export function recommendFromWardrobe<T extends WardrobeItem>(
           .sort((a, b) => pairScore(anchor.category, b.category) - pairScore(anchor.category, a.category))[0]
         if (choice) selected.push(choice)
       }
-      if (selected.length < 2) continue
+      if (selected.length < 2 || (target.styleFilter && !selected.some(i=>i.style === target.styleFilter))) continue
       const key = selected.map(item => item.id).sort((a, b) => a - b).join(',')
       const score = lookScore(selected, anchor)
       if (!found.has(key) || found.get(key)!.score < score) found.set(key, { garments: selected, score })

@@ -1,4 +1,5 @@
 import base64
+import json
 from io import BytesIO
 from typing import Literal
 
@@ -8,7 +9,8 @@ from pydantic import BaseModel, Field
 
 from app.ai_provider import ask, mode
 from app.images import decode_image
-from app.wardrobe import Owner
+from app.models import Garment
+from app.wardrobe import DB, Owner, owned
 
 router = APIRouter(prefix="/api/v1/ai", tags=["styling"])
 Category = Literal["上衣", "下装", "外套", "鞋子", "连衣裙", "配饰"]
@@ -63,4 +65,103 @@ async def identify(body: Photo, user: Owner):
         "识别这张图", Tags, dict(status="ok", category="外套", name="示例绿色外套",
                                 color="绿", seasons=["春", "秋"], style="休闲"), image)
     return dict(source=source, tags=tags)
+
+
+
+class Prompt(BaseModel):
+    text: str = Field(min_length=1, max_length=180)
+
+
+class Intent(BaseModel):
+    valid: bool
+    category: Category | None = None
+    color: Color | None = None
+    season: Season | None = None
+    style: Style | None = None
+    scene: Literal["约会", "通勤", "日常", "运动", "旅行", "聚会", "面试"] | None = None
+
+
+@router.post("/intent")
+async def interpret(body: Prompt, user: Owner):
+    source, parsed = await ask(user.id, "提取穿衣需求。无关、矛盾、无法满足或问候返回valid=false，"
+        "否则valid=true，仅填明确条件，不推测未提及的颜色季节。可选字段：category上衣/下装/连衣裙/外套/鞋子/配饰，"
+        "color黑/白/绿/红/棕/灰/蓝，season春/夏/秋/冬/四季，style休闲/通勤/运动/简约/复古/甜美/正式，"
+        "scene约会/通勤/日常/运动/旅行/聚会/面试。", body.text, Intent, {"valid": True})
+    return dict(source=source, intent=parsed)
+
+
+class ProductTags(BaseModel):
+    category: Category
+    color: Color
+    season: Season
+    style: Style
+
+
+class RankRequest(BaseModel):
+    looks: list[list[int]] = Field(min_length=1, max_length=8)
+    required: list[int] = Field(default_factory=list, max_length=12)
+    target: Intent
+    product: ProductTags | None = None
+
+
+class Choice(BaseModel):
+    index: int = Field(ge=0, le=7)
+    reason: Literal["色彩呼应", "风格一致", "层次搭配", "场景适配", "季节协调"]
+
+
+class Ranking(BaseModel):
+    picks: list[Choice] = Field(min_length=1, max_length=3)
+
+
+def explanation(reason, tags, target):
+    colors = [g["color"] for g in tags]
+    if reason == "色彩呼应" and len(set(colors)) < len(colors):
+        return next(c for c in colors if colors.count(c) > 1) + "色在多件单品中呼应。"
+    if reason == "风格一致" and len({g["style"] for g in tags}) == 1:
+        return "整套延续" + tags[0]["style"] + "风格。"
+    if reason == "层次搭配" and any(g["category"] == "外套" for g in tags):
+        return "外套叠穿，方便随温度调整层次。"
+    if reason == "场景适配" and target.scene:
+        return "根据你的" + target.scene + "需求优先推荐这套。"
+    season = next((g["season"] for g in tags if g["season"] != "四季"), "四季")
+    return "单品季节一致，适合" + season + ("季" if season != "四季" else "") + "穿着。"
+
+
+@router.post("/rank")
+async def rank(body: RankRequest, user: Owner, db: DB):
+    target = body.target
+    options = []
+    for ids in body.looks:
+        if not 1 <= len(ids) <= 12 or len(set(ids)) != len(ids) or not set(body.required).issubset(ids):
+            raise HTTPException(422, "所选单品不完整")
+        tags = []
+        for key in ids:
+            if key == 0 and body.product:
+                tags.append(body.product.model_dump())
+            else:
+                details = owned(db, Garment, user, key).details
+                tags.append({k: details[k] for k in ProductTags.model_fields})
+        cats = {g["category"] for g in tags}
+        valid_base = (not cats.intersection({"上衣", "下装"}) if "连衣裙" in cats
+                      else {"上衣", "下装"} <= cats)
+        seasons = {g["season"] for g in tags} - {"四季"}
+        fits = any((not target.color or g["color"] == target.color)
+                   and (not target.category or g["category"] == target.category) for g in tags)
+        if (not target.valid or not fits or not valid_base or len(cats) != len(ids)
+                or (body.product and 0 not in ids) or len(seasons) > 1
+                or (target.season and seasons - {target.season})
+                or (target.style and not any(g["style"] == target.style for g in tags))):
+            raise HTTPException(422, "搭配不满足条件，请重新筛选")
+        options.append(tags)
+    uid = user.id
+    db.rollback()  # Release the read transaction before waiting for the provider.
+    prompt = json.dumps(dict(target=target.model_dump(), looks=options), ensure_ascii=False)
+    source, result = await ask(uid, '根据条件为候选整套排序，最多3套，不重复。返回{"picks":'
+        '[{"index":0,"reason":"季节协调"}]}，index从0开始，reason仅限色彩呼应/风格一致/层次搭配/场景适配/季节协调。',
+        prompt, Ranking, dict(picks=[dict(index=i, reason="风格一致") for i in range(min(3, len(options)))]))
+    picks = result.picks if result else []
+    if len(set(p.index for p in picks)) != len(picks) or any(p.index >= len(options) for p in picks):
+        source, picks = "fallback", []
+    return dict(source=source, picks=[dict(index=p.index, reason=explanation(p.reason, options[p.index], target))
+                                      for p in picks])
 
