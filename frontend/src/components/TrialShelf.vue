@@ -16,7 +16,7 @@ type Draft = {
   items: Garment[]
 }
 const props = defineProps<{ uid: number; items: Garment[] }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; count:[n:number] }>()
 const rows = ref<Draft[]>([])
 const busy = ref(false)
 const notice = ref('')
@@ -38,6 +38,7 @@ async function act(action?: () => Promise<string>) {
   try {
     if (action) notice.value = await action()
     rows.value = await wardrobeRequest(props.uid, 'try-on/drafts')
+    emit('count',rows.value.length)
     editing.value = undefined
     chosen.value = []
   } catch (e) {
@@ -103,8 +104,8 @@ function purchase(row: Draft, looks: Draft[]) {
 }
 </script>
 <template>
-  <details class="trial-shelf">
-    <summary>私人试搭草稿 · {{ rows.length }} <small>仅自己可见</small></summary>
+  <section class="trial-shelf">
+    <strong>私人试搭草稿 · {{ rows.length }} <small>仅自己可见</small></strong>
     <p role="status">{{ busy ? '正在同步…' : notice }}</p>
     <button v-if="notice" class="text-button" @click="act()">刷新草稿</button>
     <p v-if="!rows.length && !busy">在智能搭配中选择商品图片，试搭后可在这里回看。</p>
@@ -170,7 +171,7 @@ function purchase(row: Draft, looks: Draft[]) {
         {{ looks.filter((d) => chosen.includes(d.id)).length }} 套
       </button>
     </section>
-  </details>
+  </section>
 </template>
 <style scoped>
 .trial-shelf {

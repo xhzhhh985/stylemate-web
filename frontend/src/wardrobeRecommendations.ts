@@ -203,3 +203,73 @@ export function recommendProduct<T extends WardrobeItem>(
     )
   return looks.sort((a, b) => score(b) - score(a)).slice(0, 8)
 }
+
+/** One search may pin owned garments, add a temporary product and constrain the whole look. */
+export function composeLooks<T extends WardrobeItem>(
+  items: readonly T[],
+  selected: number[],
+  target: MatchTarget & { style?: string },
+  product?: T,
+  trial = false,
+  limit = 8,
+): WardrobeLook<T>[] {
+  const pool = trial && product ? [product, ...items] : [...items]
+  const fixed = trial && product ? [product.id, ...selected] : selected
+  if (fixed.length && wardrobeSelectionIssue(pool, fixed)) return []
+  const required = fixed.map((id) => pool.find((g) => g.id === id)!)
+  const pinnedSeason = required.find((g) => g.season !== '四季')?.season
+  const productSeason = product?.season === '四季' ? '' : product?.season
+  const season = target.season || pinnedSeason || productSeason || ''
+  if ((pinnedSeason && pinnedSeason !== season) || (productSeason && productSeason !== season))
+    return []
+  const used = new Set(required.map((g) => g.category))
+  const candidates = [
+    ...required,
+    ...pool.filter((g) => !used.has(g.category) && inSeason(g, season)),
+  ]
+  // Pin related categories before limiting the combinations so late matches are kept.
+  const needAnchor = !!(target.category || target.color || target.keyword)
+  const satisfy = (g: T) => fitsAnchor(g, target)
+  const similar = product && !trial
+  const similarity = (g: T) =>
+    product ? Number(g.color === product.color) * 2 + Number(g.style === product.style) : 0
+  const possible = similar
+    ? candidates
+        .filter((g) => g.category === product.category)
+        .sort((a, b) => similarity(b) - similarity(a))
+    : [undefined]
+  const found = new Map<string, WardrobeLook<T>>()
+  for (const option of possible) {
+    const pins = option && !fixed.includes(option.id) ? [...required, option] : required
+    const choices =
+      needAnchor && !pins.some(satisfy)
+        ? candidates.filter((g) => satisfy(g) && !pins.some((p) => p.category === g.category))
+        : [undefined]
+    for (const choice of choices) {
+      const locked = choice ? [...pins, choice] : pins
+      const cats = new Set(locked.map((g) => g.category))
+      const subset = [...locked, ...candidates.filter((g) => !cats.has(g.category))]
+      const anchor = locked[0]
+      const looks = recommendFromWardrobe(
+        subset,
+        { category: '', color: '', season, styleFilter: target.style },
+        anchor?.id,
+        Infinity,
+      )
+      for (const look of looks) {
+        if (!locked.every((g) => look.garments.some((x) => x.id === g.id))) continue
+        const key = look.garments
+          .map((g) => g.id)
+          .sort()
+          .join(',')
+        const lead = option ?? anchor
+        if (lead) look.garments.sort((a, b) => Number(b.id === lead.id) - Number(a.id === lead.id))
+        if (option) look.score += similarity(option) * 10
+        if (!found.has(key)) found.set(key, look)
+      }
+      if (found.size >= limit * 3) break
+    }
+    if (found.size >= limit * 3) break
+  }
+  return [...found.values()].sort((a, b) => b.score - a.score).slice(0, limit)
+}
