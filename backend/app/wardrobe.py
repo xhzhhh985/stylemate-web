@@ -12,7 +12,7 @@ from app.community import (
 )
 from app.database import get_db
 from app.images import decode_image
-from app.models import CommunityOutfit, Garment, Outfit, OutfitItem, OutfitPhoto, PrivatePhoto, User, UserProfile
+from app.models import TrialDraft, TrialItem, TrialProduct, CommunityOutfit, Garment, Outfit, OutfitItem, OutfitPhoto, PrivatePhoto, User, UserProfile
 
 router = APIRouter(prefix="/api/v1", tags=["wardrobe"])
 DB = Annotated[Session, Depends(get_db)]
@@ -135,7 +135,8 @@ def edit_garment(record_id: int, body: GarmentFields, db: DB, user: Owner):
 @router.delete("/garments/{record_id}", status_code=204)
 def delete_garment(record_id: int, db: DB, user: Owner):
     row = owned(db, Garment, user, record_id)
-    db.execute(update(OutfitItem).where(OutfitItem.garment_id == row.id).values(garment_id=None))
+    for model in (OutfitItem, TrialProduct, TrialItem):
+        db.execute(update(model).where(model.garment_id == row.id).values(garment_id=None))
     db.delete(row)
     db.commit()
 
@@ -229,7 +230,9 @@ def edit_outfit(record_id: int, body: LookUpdate, db: DB, user: Owner):
 
 @router.delete("/outfits/{record_id}", status_code=204)
 def delete_outfit(record_id: int, db: DB, user: Owner):
-    db.delete(owned(db, Outfit, user, record_id))
+    row = owned(db, Outfit, user, record_id)
+    db.execute(update(TrialDraft).where(TrialDraft.outfit_id == row.id).values(outfit_id=None))
+    db.delete(row)
     db.commit()
 
 

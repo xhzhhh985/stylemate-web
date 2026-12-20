@@ -174,3 +174,48 @@ class Review(Base):
     reason: Mapped[str] = mapped_column(String(200))
     resolved: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.current_timestamp())
+
+
+class TrialProduct(Base):
+    __tablename__ = "try_on_products"
+    __table_args__ = (UniqueConstraint("user_id", "token"), {"sqlite_autoincrement": True})
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    token: Mapped[str] = mapped_column(String(64))
+    details: Mapped[dict] = mapped_column(JSON)
+    photo: Mapped[str | None] = mapped_column(deferred=True)
+    purchased: Mapped[bool] = mapped_column(default=False)
+    garment_id: Mapped[int | None] = mapped_column(ForeignKey("garments.id", ondelete="SET NULL"))
+
+
+class TrialDraft(Base):
+    __tablename__ = "try_on_drafts"
+    __table_args__ = {"sqlite_autoincrement": True}
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("try_on_products.id"))
+    title: Mapped[str] = mapped_column(String(50))
+    version: Mapped[int] = mapped_column(default=1)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    converted: Mapped[bool] = mapped_column(default=False)
+    outfit_id: Mapped[int | None] = mapped_column(ForeignKey("outfits.id", ondelete="SET NULL"))
+    items: Mapped[list["TrialItem"]] = relationship(
+        order_by="TrialItem.position", cascade="all, delete-orphan", lazy="selectin")
+
+
+class TrialItem(Base):
+    __tablename__ = "try_on_items"
+    draft_id: Mapped[int] = mapped_column(ForeignKey("try_on_drafts.id", ondelete="CASCADE"), primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
+    garment_id: Mapped[int | None] = mapped_column(ForeignKey("garments.id", ondelete="SET NULL"))
+    details: Mapped[dict] = mapped_column(JSON)
+    photo: Mapped[str | None] = mapped_column(deferred=True)
+
+
+class TrialOperation(Base):
+    __tablename__ = "try_on_operations"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    token: Mapped[str] = mapped_column(String(64), primary_key=True)
+    request_hash: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict] = mapped_column(JSON)
+

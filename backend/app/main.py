@@ -9,6 +9,8 @@ from app.discovery import router as discovery_router
 from app.post_management import router as management_router
 from app.social import router as social_router
 from app.wardrobe import router as wardrobe_router
+from app.styling import router as styling_router
+from app.trials import router as trials_router
 
 app = FastAPI(
     title="StyleMate API",
@@ -29,5 +31,5 @@ app.include_router(social_router)
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
-from app.styling import router as styling_router
 app.include_router(styling_router)
+app.include_router(trials_router)
