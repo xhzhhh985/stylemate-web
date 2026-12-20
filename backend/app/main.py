@@ -28,3 +28,6 @@ app.include_router(social_router)
 @app.get("/api/v1/health", tags=["health"])
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+from app.styling import router as styling_router
+app.include_router(styling_router)
