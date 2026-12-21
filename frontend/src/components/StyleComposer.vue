@@ -193,7 +193,7 @@ function confirmPhoto(action: 'try' | 'similar' | 'add') {
       </button>
     </div>
     <small v-if="uid" class="privacy-hint"
-      >开启云端后，智谱会收到需求文字和候选标签。只有点击识别才会发送所选图片。</small
+      >开启云端后，当前 AI 服务商会收到需求文字和候选标签。只有点击识别才会发送所选图片。</small
     >
     <dialog
       ref="dialog"

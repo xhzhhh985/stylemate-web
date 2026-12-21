@@ -733,7 +733,7 @@ async function runMatch(accepted?: Goal) {
           const data = await wardrobeRequest<{source:string;intent?:Partial<Goal>&{valid:boolean}}>(uid,'ai/intent','POST',{text}).catch(()=>undefined)
           if (ticket !== generation) return
           const parsed = data?.intent
-          if (data?.source === 'zhipu' && parsed?.valid) {
+          if ((data?.source === 'qwen' || data?.source === 'zhipu') && parsed?.valid) {
             goal = {name:text, color:goal?.color || parsed.color || '', category:goal?.category || parsed.category || '',
               season:goal?.season || parsed.season || '', style:goal?.style || parsed.style,scene:goal?.scene || parsed.scene}
           } else if (parsed?.valid === false) goal = null
@@ -760,7 +760,7 @@ async function runMatch(accepted?: Goal) {
       }).catch(()=>undefined)
       if (ticket !== generation) return
       if (data?.picks.length) {
-        rankLabel.value = data.source==='mock'?'模拟排序 · 非真实 AI':'AI 排序'
+        rankLabel.value = data.source==='mock'?'模拟排序 · 非真实 AI':data?.source==='qwen'?'通义千问排序':'AI 排序'
         sorted.value = data.picks.map(p=>({...candidates[p.index]!,description:p.reason}))
       } else if (data?.source !== 'local') rankLabel.value = 'AI 暂不可用 · 本地规则'
     }

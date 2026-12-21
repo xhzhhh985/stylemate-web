@@ -66,7 +66,7 @@ async function identify() {
     <button type="button" class="outline-button" :disabled="busy" @click="identify">
       {{ busy ? '识别中…' : 'AI 识别' }}
     </button>
-    <small>启用云端时，点击仅将这张图发送给智谱。也可直接手填。</small>
+    <small>启用云端时，点击仅将这张图发送给当前 AI 服务商。也可直接手填。</small>
     <strong role="status">{{ message }}</strong>
   </div>
 </template>
