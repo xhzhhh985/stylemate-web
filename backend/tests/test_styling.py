@@ -87,3 +87,34 @@ class StylingTest(ApiFixture):
             self.assertEqual(result.json()["tags"]["status"], "unknown")
             self.assertTrue(ask.call_args.args[-1].startswith("data:image/jpeg;base64,"))
 
+
+    def test_preferences_private_and_advice(self):
+        from app.styling import Choice, Ranking
+        from test_wardrobe import SHIRT
+        path = AI+"preferences"
+        prefs = dict(height=178, weight=63.5, styles=["通勤"])
+        self.assertEqual(self.reader.get(path).status_code, 401)
+        self.assertEqual(self.author.put(path, json=prefs).json(), prefs)
+        self.assertEqual(self.author.get(path).json(), prefs)
+        self.assertEqual(self.author.put(path, json=dict(prefs,height=400)).status_code,422)
+        ids = [self.author.post("/api/v1/garments", json=dict(SHIRT, category=c, season=s, color="卡其")).json()["id"]
+               for c,s in [("上衣","春秋"),("下装","秋冬")]]
+        body = dict(looks=[ids], target=dict(valid=True,season="秋"))
+        advice = "卡其色上下装同色呼应，可把上衣下摆收进腰间。"
+        with patch("app.styling.ask",return_value=("qwen",Ranking(picks=[
+                Choice(index=0,reason="色彩呼应",advice=advice)]))) as ask:
+            self.assertEqual(self.author.post(AI+"rank",json=body).json()["picks"][0]["reason"],advice)
+            prompt = ask.call_args.args[2]
+            self.assertIn("通勤",prompt)
+            self.assertNotIn("178",prompt)
+            self.assertNotIn("63.5",prompt)
+        self.reader.post("/api/v1/auth/register",json=dict(username="other",nickname="乙",password="test-password"))
+        self.assertEqual(self.reader.get(path).json(),dict(height=None,weight=None,styles=[]))
+        self.assertEqual(self.author.put(path,json={}).json(),dict(height=None,weight=None,styles=[]))
+
+    def test_bad_season_in_model_advice_is_replaced(self):
+        from app.styling import Choice, Intent, advice_for
+        tags = [dict(category="上衣", season="春夏", color="蓝"), dict(category="下装", season="春", color="白")]
+        text = advice_for(Choice(index=0,reason="季节协调",advice="春夏都可以穿"),tags,Intent(valid=True))
+        self.assertIn("春", text)
+        self.assertNotIn("夏", text)

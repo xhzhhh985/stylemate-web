@@ -9,7 +9,7 @@ export const initialFilters = () => ({ category: '', query: '', season: '', colo
 export function selectGarments(items: Garment[], filters: ReturnType<typeof initialFilters>) {
   const { category, query, season, color, style, oldest } = filters
   const result = items.filter(g =>
-    (!category || category === g.category) && (!season || season === g.season)
+    (!category || category === g.category) && (!season || g.season.includes(season))
     && (!color || color === g.color) && (!style || style === g.style)
     && (!query.trim() || matchesGarment(g, query)),
   )

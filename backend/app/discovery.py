@@ -58,7 +58,7 @@ def feed(
     if style:
         filters.append(or_(Post.style.contains(style, autoescape=True), Post.scene.contains(style, autoescape=True)))
     if season:
-        filters.append(Post.season == season)
+        filters.append(or_(Post.season.contains(season, autoescape=True), Post.season == "四季"))
     if color:
         filters.append(or_(Post.color.contains(color, autoescape=True), garment_matches(db, color, "color")))
     if category:

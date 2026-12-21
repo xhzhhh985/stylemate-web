@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { tones as colorTones, commonSeason, fitsSeason } from '../labels'
+import FitSettings from '../components/FitSettings.vue'
+import PurchaseNote from '../components/PurchaseNote.vue'
+import { emptyPreferences, signature, type Preferences } from '../stylingTools'
+import SeasonPicker from '../components/SeasonPicker.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import TrialShelf from '../components/TrialShelf.vue'
 import IdentifyPhoto from '../components/IdentifyPhoto.vue'
@@ -50,6 +55,9 @@ function initialDisplayName(): string {
 }
 
 const page = ref<Page>('home')
+const prefs = ref(emptyPreferences())
+const prefsReady = ref(false)
+const fitCheck = ref(false)
 const authUser = ref<AuthUser | null>(null)
 const authLoading = ref(true)
 const authOffline = ref(false)
@@ -327,6 +335,16 @@ async function useAccount(user: AuthUser | null) {
   loadingWardrobe.value = false
   selectedMatchIds.value = []
   authUser.value = user
+  prefs.value = emptyPreferences()
+  prefsReady.value = false
+  fitCheck.value=false
+  if(user) {
+    void wardrobeRequest<Preferences>(user.id,'ai/preferences').then(data=>{
+      if(authUser.value?.id!==user.id) return
+      prefs.value={height:data.height??null,weight:data.weight??null,styles:data.styles}
+      prefsReady.value=true
+    }).catch(()=>{if(authUser.value?.id===user.id)notify('未能加载搭配偏好，请刷新后重试')})
+  }
   displayName.value = user?.nickname ?? initialDisplayName()
   nameDraft.value = displayName.value
   resultVisible.value = false
@@ -481,7 +499,7 @@ const navigation: { id: Page; label: string; icon: string }[] = [
   { id: 'profile', label: '我的', icon: 'me' },
 ]
 const categories = ['全部', ...kinds]
-const colorTones: Record<string, string> = { 白: '#e8dfcb', 黑: '#414849', 绿: '#7ba993', 蓝: '#54758b', 棕: '#a87a59', 灰: '#9da6a3', 红: '#b8746f' }
+
 const selectedMatchItems = computed(() => selectedMatchIds.value.map(id => items.value.find(item => item.id === id)).filter((item): item is Garment => Boolean(item)))
 const selectedItem = computed(() => selectedMatchItems.value[0])
 type Target = Goal
@@ -501,16 +519,21 @@ const outfits = computed<Outfit[]>(() => {
   })
   return [...savedOutfits.value, ...remoteOutfits.value, ...presets]
 })
+const skipped = ref<number[]>([])
+const seen = ref<string[]>([])
+const pool = computed(()=>items.value.filter(g=>!skipped.value.includes(g.id)))
 function findLooks(target: Goal, limit = 8) {
   return mode.value === 'text'
-    ? recommendFromWardrobe(items.value, { ...target, styleFilter: target.style }, undefined, limit)
-    : composeLooks(items.value, selectedMatchIds.value, target, photoImage.value ? product.value : undefined, trial.value, limit)
+    ? recommendFromWardrobe(pool.value, { ...target, styleFilter: target.style }, undefined, limit)
+    : composeLooks(pool.value, selectedMatchIds.value, target, photoImage.value ? product.value : undefined, trial.value, limit)
 }
 const generatedOutfits = computed<Outfit[]>(() => {
   const target = recommendationTarget.value
   if (!target || !confirmed.value) return []
   const anchorId = trial.value ? 0 : mode.value === 'item' ? selectedItem.value?.id : undefined
-  const looks = findLooks(target)
+  const preference = (g:Garment)=>prefs.value.styles.includes(g.style)
+  const score = (look:{garments:Garment[]})=>look.garments.filter(preference).length/look.garments.length
+  const looks = findLooks(target, 60).sort((a,b)=>score(b)-score(a))
   return looks.map((look, index) => {
     const anchor = look.garments.find(item => item.id === anchorId) ?? look.garments.find(item =>
       (!target.category || item.category === target.category) && (!target.color || item.color === target.color),
@@ -519,10 +542,11 @@ const generatedOutfits = computed<Outfit[]>(() => {
       id: -10_000_000_000 - index,
       title: `${trial.value ? '未购 · ':''}${anchor.name}搭配 ${index + 1}`,
       scene: target.scene || '日常',
-      season: target.season || (anchor.season === '四季' ? look.garments.find(item => item.season !== '四季')?.season ?? '四季' : anchor.season),
+      season: target.season || commonSeason(look.garments.map(g=>g.season)),
       color: anchor.color,
       style: anchor.style,
-      description: look.garments.map(g=>g.color+'色'+g.category).join(' · ')+'，季节相容。',
+      description: look.garments.map(g=>g.color+'色'+g.category).join(' · ') +
+        (look.garments.some(preference) ? '。呼应你偏好的'+look.garments.find(preference)!.style+'风格。' : '。'),
       author: authUser.value?.nickname ?? '我的衣橱',
       garments: look.garments,
       published: false,
@@ -544,10 +568,10 @@ const compareCandidate = computed(() => displayOutfits.value.find(outfit => outf
 const customItems = computed(() => customItemIds.value.map(id => items.value.find(item => item.id === id)).filter((item): item is Garment => Boolean(item)))
 const customOutfit = computed<Outfit | null>(() => {
   if (!customItems.value.length) return null
-  const seasons = [...new Set(customItems.value.map(item => item.season).filter(season => season !== '四季'))]
+  const shared = commonSeason(customItems.value.map(g=>g.season))
   return {
     id: -20_000_000_000, title: customTitle.value.trim() || '即时组合', scene: '即时组合',
-    season: seasons.length === 1 ? seasons[0]! : seasons.length ? '混合' : '四季',
+    season: shared || '混合',
     color: customItems.value[0]?.color, style: customItems.value[0]?.style,
     description: '从当前衣橱临时选择的衣物，只用于这次对比，不会自动保存或发布。',
     author: authUser.value?.nickname ?? displayName.value, garments: customItems.value,
@@ -683,14 +707,16 @@ watch([query, mode, photoUse, photoImage, photoName, photoColor, photoSeason, ph
   matching.value = resultVisible.value = false
   confirmed.value = proposal.value = undefined
   sorted.value = []
+  skipped.value=[]
+  seen.value=[]
   matchError.value = ''
 })
 
 function explainGap(target: Goal) {
   if (!items.value.length) return '衣橱还是空的，请先录入衣物。'
-  const available = items.value.filter(g => (!target.season || g.season === '四季' || g.season === target.season))
+  const available = items.value.filter(g => fitsSeason(g.season,target.season))
   const pinned = [...items.value.filter(g => selectedMatchIds.value.includes(g.id)), ...(photoImage.value ? [product.value] : [])]
-  const conflict = pinned.find(g => target.season && g.season !== '四季' && g.season !== target.season)
+  const conflict = pinned.find(g => !fitsSeason(g.season,target.season))
   if (conflict) return '「'+conflict.name+'」适合'+conflict.season+'季，请调整季节或更换单品。'
   if (target.color) {
     const colors = new Set([...available, ...pinned].filter(g => !target.category || g.category === target.category).map(g => g.color))
@@ -708,8 +734,17 @@ function explainGap(target: Goal) {
   return missing.length ? '无法搭出整套，请补充合适的'+missing.join('、')+'或连衣裙。' : '没有可用的完整组合，请修改条件或补充衣物。'
 }
 
-async function runMatch(accepted?: Goal) {
+const remaining = computed(()=>generatedOutfits.value.filter(o=>!seen.value.includes(signature(o))))
+async function refreshBatch(skip?:number,reset=false){
+  if(matching.value || !confirmed.value)return
+  if(skip!=null)skipped.value.push(skip)
+  if(reset)skipped.value=[]
+  if(reset || !remaining.value.length)seen.value=[]
+  await runMatch(confirmed.value,true)
+}
+async function runMatch(accepted?: Goal, paging=false) {
   if (matching.value) return
+  if(!paging){seen.value=[];skipped.value=[]}
   const ticket = ++generation
   const uid = authUser.value?.id
   matching.value = true
@@ -748,8 +783,8 @@ async function runMatch(accepted?: Goal) {
     }
     if (!goal) { matchError.value = '请输入穿搭需求，或选一件衣物开始。'; return }
     confirmed.value = goal
-    const candidates = generatedOutfits.value
-    if (!candidates.length) { matchError.value = explainGap(goal); return }
+    const candidates = remaining.value.slice(0,8)
+    if (!candidates.length) { matchError.value = skipped.value.length?'暂时没有其他完整搭配，可以恢复已排除的衣物。':explainGap(goal); return }
     sorted.value = candidates.slice(0,3)
     {
       const garments = uid ? undefined : Object.fromEntries(
@@ -770,6 +805,7 @@ async function runMatch(accepted?: Goal) {
         sorted.value = data.picks.map(p=>({...candidates[p.index]!,description:p.reason}))
       } else if (data?.source !== 'local') rankLabel.value = 'AI 暂不可用 · 本地规则'
     }
+    seen.value.push(...sorted.value.map(signature))
     resultVisible.value = true
   } finally { if (generation === ticket) matching.value = false }
 }
@@ -1041,6 +1077,11 @@ function chooseWardrobePhoto(event: Event) {
             </button>
           </section>
           <section id="match-feedback" v-if="page==='match'" aria-live="polite">
+            <PurchaseNote v-if="photoImage && !matching" :key="photoName+photoCategory" :product="product" :prefs="prefs" :items="items" :guest="!authUser"/>
+            <div v-if="skipped.length && !matching" class="match-feedback">
+              本轮已排除 {{items.filter(g=>skipped.includes(g.id)).map(g=>g.name).join('、')}}
+              <button class="text-button" @click="refreshBatch(undefined,true)">恢复全部</button>
+            </div>
             <div class="match-feedback" v-if="matching||matchError||proposal">
               <p role="alert">{{matching?'正在从衣橱里搭配…':matchError}}</p>
               <template v-if="proposal"><strong>{{describeGoal(proposal)}}</strong>
@@ -1052,8 +1093,15 @@ function chooseWardrobePhoto(event: Event) {
             <div v-if="resultVisible" class="results">
               <div class="edit-heading"><h2><StyleIcon name="star"/>为你找到 {{sorted.length}} 套搭配</h2>
                 <span>{{ confirmed && describeGoal(confirmed) ? describeGoal(confirmed) + ' · ' : '' }}{{rankLabel}}</span>
+                <button v-if="remaining.length" class="outline-button" @click="refreshBatch()">换一批 ↻</button>
+                <span v-else>本轮搭配已看完</span>
                 <button v-if="sorted.length>1" class="outline-button" @click="comparePair"><StyleIcon name="swap"/>对比前两套</button>
               </div>
+              <details v-if="authUser && (prefs.height || prefs.weight)" class="match-feedback fit-check" :open="fitCheck" @toggle="fitCheck=($event.target as HTMLDetailsElement).open">
+                <summary>我的试穿提示 · 仅本人可见</summary>
+                <p v-if="prefs.height">身高 {{prefs.height}} cm，{{ sorted.some(o=>o.garments.some(g=>g.category==='下装'))?'先对照常穿下装的裤长或裙长，坐下后再检查腰线和下摆。':'先对照合身连衣裙的肩到下摆长度，确认裙摆位置。' }}</p>
+                <p v-if="prefs.weight">体重 {{prefs.weight}} kg，{{sorted.some(o=>o.garments.some(g=>g.category==='外套'))?'试外套时穿上本套内搭，检查扣合和抬臂余量。':'对照尺码表后，再检查肩胸和腰臀活动余量。'}} 仅凭体重不能判断尺码。</p>
+              </details>
               <div class="ed-grid">
                 <article v-for="(look,index) in sorted" :key="look.id">
                   <button class="ed-card" @click="visitLook(look)">
@@ -1063,6 +1111,11 @@ function chooseWardrobePhoto(event: Event) {
                   <button class="outline-button" v-if="!trial" @click="saveRecommended(look)">保存穿搭</button>
                   <button v-else class="outline-button" :disabled="pending" @click="savedTrials.includes(trialKey(look))?openShelf('drafts'):authUser?saveTrial(look):openAuth()">{{savedTrials.includes(trialKey(look))?'查看试搭草稿':authUser?'保存为私人草稿':'登录后保存草稿'}}</button>
                   <button class="text-button" @click="openComparison(look)">对比</button>
+                  <details v-if="look.garments.some(g=>g.id && !selectedMatchIds.includes(g.id))" class="skip-item" :key="signature(look)">
+                    <summary>不喜欢这件</summary>
+                    <small>本轮排除所选单品，指定衣物会保留。</small>
+                    <button v-for="g in look.garments.filter(g=>g.id && !selectedMatchIds.includes(g.id))" :key="g.id" @click="refreshBatch(g.id)">{{g.name}} ×</button>
+                  </details>
                 </article>
               </div>
             </div>
@@ -1188,7 +1241,8 @@ function chooseWardrobePhoto(event: Event) {
               <p v-else class="profile-avatar-hint">登录后可以上传自己的头像。</p>
               <CreatorProfile v-if="authUser" :key="authUser.id" mode="account" :author-id="authUser.id"
                 :viewer="authUser.id" @visit="openCollection('community', $event)" />
-              <div class="profile-details"><div v-if="authUser"><span>用户名</span><strong>{{ authUser.username }}</strong></div><div><span>昵称</span><strong>{{ displayName }}</strong></div><div><span>偏好风格</span><strong>休闲 · 通勤 · 简约</strong></div><div><span>身高 / 体重</span><strong>仅本人可见</strong></div></div>
+              <div class="profile-details"><div v-if="authUser"><span>用户名</span><strong>{{ authUser.username }}</strong></div><div><span>昵称</span><strong>{{ displayName }}</strong></div></div>
+              <FitSettings v-if="authUser && prefsReady" :key="authUser.id" :uid="authUser.id" :value="prefs" @saved="prefs=$event" />
               <div class="collection-links">
                 <button @click="openShelf('items')">我的衣物 <strong>{{items.length}}</strong></button>
                 <button @click="openShelf('drafts')">试搭草稿 →</button>
@@ -1212,7 +1266,7 @@ function chooseWardrobePhoto(event: Event) {
     <nav class="mobile-nav" aria-label="移动端导航"><button v-for="link in navigation" :key="link.id" type="button" :class="{ active: page === link.id }" @click="navigate(link.id)"><span><StyleIcon :name="link.icon"/></span>{{link.label}}</button></nav>
 
     <LookPreview v-if="detailLook" :look="detailLook" :save-label="saveLabel(detailLook)" @close="detailLook=undefined" @save="keepLook(detailLook)" @compare="compareDetail(detailLook)" />
-    <div v-if="showAdd" class="modal-backdrop" :inert="pending" @click.self="closeItem()"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title"><div class="modal-head"><div><span class="eyebrow">ADD TO WARDROBE</span><h2 id="add-title">{{ editingItem ? "编辑衣物" : "录入一件衣物" }}</h2></div><button class="close-button" type="button" aria-label="关闭" @click="closeItem()">×</button></div><p class="modal-note">登录后图片随账号保存，游客图片仅保存在本机。单张限 1 MB。</p><div class="form-grid"><label class="full">衣物名称<input v-model="form.name" placeholder="例如：浅绿色针织衫" maxlength="50" /></label><label class="full">衣物图片（可选）<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" @change="chooseWardrobePhoto" /></label><div v-if="form.imageUrl" class="form-photo-preview"><img :src="form.imageUrl" alt="即将录入的衣物预览" /></div><IdentifyPhoto v-if="authUser" :uid="authUser.id" :image="form.imageUrl" purpose="garment" @apply="Object.assign(form, $event)" /><label>品类<select v-model="form.category"><option v-for="category in categories.slice(1)" :key="category">{{ category }}</option></select></label><label>颜色<select v-model="form.color"><option v-for="color in Object.keys(colorTones)" :key="color">{{ color }}</option></select></label><label>季节<select v-model="form.season"><option v-for="season in ['春', '夏', '秋', '冬', '四季']" :key="season">{{ season }}</option></select></label><label>风格<select v-model="form.style"><option v-for="style in ['休闲', '通勤', '运动', '简约', '复古', '甜美', '正式']" :key="style">{{ style }}</option></select></label></div><p v-if="saveError" role="alert" class="auth-error">{{ saveError }}</p><button class="primary-button modal-submit" type="button" :disabled="pending" @click="addItem">保存到我的衣橱 <span>→</span></button></section></div>
+    <div v-if="showAdd" class="modal-backdrop" :inert="pending" @click.self="closeItem()"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title"><div class="modal-head"><div><span class="eyebrow">ADD TO WARDROBE</span><h2 id="add-title">{{ editingItem ? "编辑衣物" : "录入一件衣物" }}</h2></div><button class="close-button" type="button" aria-label="关闭" @click="closeItem()">×</button></div><p class="modal-note">登录后图片随账号保存，游客图片仅保存在本机。单张限 1 MB。</p><div class="form-grid"><label class="full">衣物名称<input v-model="form.name" placeholder="例如：浅绿色针织衫" maxlength="50" /></label><label class="full">衣物图片（可选）<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" @change="chooseWardrobePhoto" /></label><div v-if="form.imageUrl" class="form-photo-preview"><img :src="form.imageUrl" alt="即将录入的衣物预览" /></div><IdentifyPhoto v-if="authUser" :uid="authUser.id" :image="form.imageUrl" purpose="garment" @apply="Object.assign(form, $event)" /><label>品类<select v-model="form.category"><option v-for="category in categories.slice(1)" :key="category">{{ category }}</option></select></label><label>颜色<select v-model="form.color"><option v-for="color in Object.keys(colorTones)" :key="color">{{ color }}</option></select></label><SeasonPicker v-model="form.season" /><label>风格<select v-model="form.style"><option v-for="style in ['休闲', '通勤', '运动', '简约', '复古', '甜美', '正式']" :key="style">{{ style }}</option></select></label></div><p v-if="saveError" role="alert" class="auth-error">{{ saveError }}</p><button class="primary-button modal-submit" type="button" :disabled="pending" @click="addItem">保存到我的衣橱 <span>→</span></button></section></div>
     <OutfitEditor :seed="seed" v-if="showAddOutfit" v-show="!previewLook" :allow-compare="page !== 'compare'"
       :post-is-public="linkedPost?.withdrawn === false" @compare="compareDraft" :original="editingLook" :items="items" :nickname="authUser?.nickname"
       :publish="publishByDefault" :pending="pending" :error="saveError" @close="closeLook" @submit="saveLook" />

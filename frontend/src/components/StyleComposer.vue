@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SeasonPicker from './SeasonPicker.vue'
 import { ref, computed } from 'vue'
 import StyleIcon from './StyleIcon.vue'
 import ClosetBrowser from './ClosetBrowser.vue'
@@ -262,11 +263,7 @@ function confirmPhoto(action: 'try' | 'similar' | 'add') {
                     <option v-for="c in Object.keys(colors)" :key="c">{{ c }}</option>
                   </select></label
                 >
-                <label
-                  >季节<select v-model="draft.season">
-                    <option v-for="c in ['春', '夏', '秋', '冬', '四季']" :key="c">{{ c }}</option>
-                  </select></label
-                >
+                <SeasonPicker v-model="draft.season" />
                 <label
                   >风格<select v-model="draft.style">
                     <option v-for="c in styles" :key="c">{{ c }}</option>

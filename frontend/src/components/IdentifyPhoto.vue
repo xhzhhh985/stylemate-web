@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { packSeasons } from '../labels'
 import { ref, watch } from 'vue'
 import { wardrobeRequest } from '../wardrobeApi'
 import type { Garment } from '../outfitTypes'
@@ -47,12 +48,12 @@ async function identify() {
     const { status, seasons, ...fields } = tags
     const patch: Partial<Garment> = { ...fields }
     if (!patch.name) delete patch.name
-    if (seasons.length === 1) patch.season = seasons[0]!
+    if (seasons.length) patch.season = packSeasons(seasons)
     emit('blocked', false)
     emit('apply', patch)
     message.value =
       (source === 'mock' ? '模拟数据，未分析图片。' : '请核对识别结果。') +
-      (seasons.length > 1 ? '建议 ' + seasons.join('、') + '，请选择主要季节。' : '') +
+      (seasons.length > 1 ? '建议 ' + seasons.join('、') + '，已勾选适用季节。' : '') +
       (Object.keys(patch).length < 5 ? '未确定的项目保留原值，请手动确认。' : '')
   } catch (e) {
     message.value = (e as Error).message

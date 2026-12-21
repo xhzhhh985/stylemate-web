@@ -10,14 +10,35 @@ from pydantic import BaseModel, Field
 
 from app.ai_provider import ask, mode
 from app.images import decode_image
-from app.models import Garment
+from app.models import Garment, UserProfile
 from app.wardrobe import DB, Owner, owned
 
 router = APIRouter(prefix="/api/v1/ai", tags=["styling"])
 Category = Literal["上衣", "下装", "外套", "鞋子", "连衣裙", "配饰"]
-Color = Literal["绿", "白", "蓝", "红", "灰", "棕", "黑"]
+Color = Literal["绿", "白", "蓝", "红", "灰", "棕", "黑", "米", "卡其", "藏青", "粉", "紫", "黄", "橙", "酒红", "驼", "军绿", "浅蓝", "深灰"]
 Season = Literal["春", "夏", "秋", "冬", "四季"]
 Style = Literal["休闲", "通勤", "运动", "简约", "复古", "甜美", "正式"]
+
+
+class Preferences(BaseModel):
+    height: int | None = Field(default=None, ge=50, le=250)
+    weight: float | None = Field(default=None, ge=10, le=300, multiple_of=0.1)
+    styles: list[Style] = Field(default_factory=list, max_length=7)
+
+
+@router.get("/preferences")
+def preferences(user: Owner, db: DB):
+    row = db.get(UserProfile, user.id)
+    return Preferences(height=row.height_cm, weight=row.weight_kg, styles=row.preferred_styles)
+
+
+@router.put("/preferences")
+def save_preferences(body: Preferences, user: Owner, db: DB):
+    row = db.get(UserProfile, user.id)
+    row.height_cm, row.weight_kg = body.height, body.weight
+    row.preferred_styles = list(dict.fromkeys(body.styles))
+    db.commit()
+    return preferences(user, db)
 
 
 class Photo(BaseModel):
@@ -74,7 +95,7 @@ async def identify_image(body: Photo, uid: int):
     source, tags = await ask(
         uid, "识别单件服饰。多件返回status=multiple，非服饰返回unknown。"
         "单件返回status=ok，name简短中文名，category上衣/下装/外套/鞋子/连衣裙/配饰，"
-        "color绿/白/蓝/红/灰/棕/黑，seasons数组春/夏/秋/冬或四季，"
+        "color绿/白/蓝/红/灰/棕/黑/米/卡其/藏青/粉/紫/黄/橙/酒红/驼/军绿/浅蓝/深灰，seasons数组可多选春/夏/秋/冬或四季，"
         "style休闲/通勤/运动/简约/复古/甜美/正式。不确定的字段省略。",
         "识别这张图", Tags, dict(status="ok", category="外套", name="示例绿色外套",
                                 color="绿", seasons=["春", "秋"], style="休闲"), image)
@@ -108,7 +129,7 @@ async def guest_intent(body: Prompt):
 async def parse_prompt(body: Prompt, uid: int):
     source, parsed = await ask(uid, "提取穿衣需求。无关、矛盾、无法满足或问候返回valid=false，"
         "否则valid=true，仅填明确条件，不推测未提及的颜色季节。可选字段：category上衣/下装/连衣裙/外套/鞋子/配饰，"
-        "color黑/白/绿/红/棕/灰/蓝，season春/夏/秋/冬/四季，style休闲/通勤/运动/简约/复古/甜美/正式，"
+        "color黑/白/绿/红/棕/灰/蓝/米/卡其/藏青/粉/紫/黄/橙/酒红/驼/军绿/浅蓝/深灰，season春/夏/秋/冬/四季，style休闲/通勤/运动/简约/复古/甜美/正式，"
         "scene约会/通勤/日常/运动/旅行/聚会/面试。", body.text, Intent, {"valid": True})
     return dict(source=source, intent=parsed)
 
@@ -116,7 +137,7 @@ async def parse_prompt(body: Prompt, uid: int):
 class ProductTags(BaseModel):
     category: Category
     color: Color
-    season: Season
+    season: str = Field(pattern="^(四季|[春夏秋冬]{1,4})$")
     style: Style
 
 
@@ -129,11 +150,34 @@ class RankRequest(BaseModel):
 
 class Choice(BaseModel):
     index: int = Field(ge=0, le=7)
+    advice: str = Field(default="", max_length=150)
     reason: Literal["色彩呼应", "风格一致", "层次搭配", "场景适配", "季节协调"]
 
 
 class Ranking(BaseModel):
     picks: list[Choice] = Field(min_length=1, max_length=3)
+
+
+def shared_seasons(tags):
+    seasons = set("春夏秋冬")
+    for tag in tags:
+        if tag["season"] != "四季":
+            seasons.intersection_update(tag["season"])
+    return seasons
+
+
+def advice_for(choice, tags, target):
+    advice = choice.advice.strip()
+    valid = shared_seasons(tags)
+    if target.season and target.season != "四季":
+        valid.intersection_update(target.season)
+    mentioned = set(advice).intersection("春夏秋冬")
+    if advice and mentioned <= valid and ("四季" not in advice or len(valid) == 4):
+        return advice
+    if mentioned or "四季" in advice:
+        pieces = "、".join(g["color"] + "色" + g["category"] for g in tags[:3])
+        return pieces + "可在" + "".join(s for s in "春夏秋冬" if s in valid) + "季一起穿。"
+    return explanation(choice.reason, tags, target)
 
 
 def explanation(reason, tags, target):
@@ -146,16 +190,19 @@ def explanation(reason, tags, target):
         return "外套叠穿，方便随温度调整层次。"
     if reason == "场景适配" and target.scene:
         return "根据你的" + target.scene + "需求优先推荐这套。"
-    season = next((g["season"] for g in tags if g["season"] != "四季"), "四季")
+    season = "".join(s for s in "春夏秋冬" if s in shared_seasons(tags))
+    if len(season) == 4:
+        season = "四季"
     return "单品季节一致，适合" + season + ("季" if season != "四季" else "") + "穿着。"
 
 
 @router.post("/rank")
 async def rank(body: RankRequest, user: Owner, db: DB):
     options = collect_options(body, lambda key: owned(db, Garment, user, key).details)
+    preferred = preferences(user, db).styles
     uid = user.id
     db.rollback()  # Release the read transaction before waiting for the provider.
-    return await rank_options(uid, body.target, options)
+    return await rank_options(uid, body.target, options, preferred)
 
 
 class GuestRankRequest(RankRequest):
@@ -189,26 +236,27 @@ def collect_options(body, get_tags):
         cats = {g["category"] for g in tags}
         valid_base = (not cats.intersection({"上衣", "下装"}) if "连衣裙" in cats
                       else {"上衣", "下装"} <= cats)
-        seasons = {g["season"] for g in tags} - {"四季"}
+        seasons = shared_seasons(tags)
         fits = any((not target.color or g["color"] == target.color)
                    and (not target.category or g["category"] == target.category) for g in tags)
         if (not target.valid or not fits or not valid_base or len(cats) != len(ids)
-                or (body.product and 0 not in ids) or len(seasons) > 1
-                or (target.season and seasons - {target.season})
+                or (body.product and 0 not in ids) or not seasons
+                or (target.season and target.season != "四季" and target.season not in seasons)
                 or (target.style and not any(g["style"] == target.style for g in tags))):
             raise HTTPException(422, "搭配不满足条件，请重新筛选")
         options.append(tags)
     return options
 
 
-async def rank_options(uid, target, options):
-    prompt = json.dumps(dict(target=target.model_dump(), looks=options), ensure_ascii=False)
-    source, result = await ask(uid, '根据条件为候选整套排序，最多3套，不重复。返回{"picks":'
-        '[{"index":0,"reason":"季节协调"}]}，index从0开始，reason仅限色彩呼应/风格一致/层次搭配/场景适配/季节协调。',
+async def rank_options(uid, target, options, preferred=()):
+    prompt = json.dumps(dict(target=target.model_dump(), looks=options, preferred_styles=preferred), ensure_ascii=False)
+    source, result = await ask(uid, '按需求给候选穿搭排序，同等条件优先偏好风格，取前3套，不足3套全部返回，不重复。返回{"picks":'
+        '[{"index":0,"reason":"季节协调","advice":"搭配建议"}]}，index从0开始，reason仅限色彩呼应/风格一致/层次搭配/场景适配/季节协调。'
+        'advice用25到60字中文，结合该套至少两件真实单品的颜色和品类、场合说明搭配效果，给出具体穿法，各套侧重不同。不要提季节，禁止虚构材质、版型或额外单品。',
         prompt, Ranking, dict(picks=[dict(index=i, reason="风格一致") for i in range(min(3, len(options)))]))
     picks = result.picks if result else []
     if len(set(p.index for p in picks)) != len(picks) or any(p.index >= len(options) for p in picks):
         source, picks = "fallback", []
-    return dict(source=source, picks=[dict(index=p.index, reason=explanation(p.reason, options[p.index], target))
+    return dict(source=source, picks=[dict(index=p.index, reason=advice_for(p, options[p.index], target))
                                       for p in picks])
 

@@ -1,3 +1,4 @@
+import { commonSeason } from './labels.ts'
 import priors from './data/compatibility.json' with { type: 'json' }
 import type { MatchTarget } from './matchRules'
 
@@ -21,7 +22,7 @@ function pairScore(left: string, right: string): number {
 }
 
 function inSeason(item: WardrobeItem, season: string): boolean {
-  return !season || item.season === season || item.season === '四季'
+  return !!commonSeason([item.season,season])
 }
 
 function fitsAnchor(item: WardrobeItem, target: MatchTarget): boolean {
@@ -34,7 +35,7 @@ function fitsAnchor(item: WardrobeItem, target: MatchTarget): boolean {
 }
 
 function compatibleSeason(left: WardrobeItem, right: WardrobeItem): boolean {
-  return left.season === '四季' || right.season === '四季' || left.season === right.season
+  return !!commonSeason([left.season,right.season])
 }
 
 function lookScore(items: WardrobeItem[], anchor: WardrobeItem): number {
@@ -112,12 +113,12 @@ export function recommendFromWardrobe<T extends WardrobeItem>(
       for (const [category, choices] of extras) {
         if (selected.some((item) => item.category === category)) continue
         const choice = choices.find((item) =>
-          selected.every((other) => compatibleSeason(other, item)),
+          commonSeason([target.season,item.season,...selected.map(g=>g.season)]),
         )
         if (choice) selected.push(choice)
       }
       if (
-        selected.length < 2 ||
+        selected.length < 2 || !commonSeason([target.season,...selected.map(g=>g.season)]) ||
         (target.styleFilter && !selected.some((i) => i.style === target.styleFilter))
       )
         continue
@@ -143,8 +144,7 @@ export function wardrobeSelectionIssue<T extends WardrobeItem>(
   const selected = [...new Set(selectedIds)].map((id) => items.find((item) => item.id === id))
   if (selected.some((item) => !item)) return '选择的衣物已不在衣橱中，请重新选择。'
   const garments = selected as T[]
-  const seasons = new Set(garments.map((item) => item.season).filter((season) => season !== '四季'))
-  if (seasons.size > 1) return '所选衣物的季节不一致，请调整后再推荐。'
+  if (!commonSeason(garments.map(g=>g.season))) return '所选衣物的季节不一致，请调整后再推荐。'
   if (
     garments.some((item) => item.category === '连衣裙') &&
     garments.some((item) => ['上衣', '下装'].includes(item.category))
@@ -170,7 +170,7 @@ export function recommendFromWardrobeSelection<T extends WardrobeItem>(
   const requiredSet = new Set(required.map((item) => item.id))
   const ordered = [...required, ...items.filter((item) => !requiredSet.has(item.id))]
   const anchor = required[0]!
-  const season = required.find((i) => i.season !== '四季')?.season ?? ''
+  const season = commonSeason(required.map(g=>g.season))
   const selectedCategories = new Set(required.map((i) => i.category))
   const pool = ordered.filter((i) => requiredSet.has(i.id) || !selectedCategories.has(i.category))
   return recommendFromWardrobe(pool, { ...anchor, season }, anchor.id, Number.POSITIVE_INFINITY)
@@ -217,11 +217,8 @@ export function composeLooks<T extends WardrobeItem>(
   const fixed = trial && product ? [product.id, ...selected] : selected
   if (fixed.length && wardrobeSelectionIssue(pool, fixed)) return []
   const required = fixed.map((id) => pool.find((g) => g.id === id)!)
-  const pinnedSeason = required.find((g) => g.season !== '四季')?.season
-  const productSeason = product?.season === '四季' ? '' : product?.season
-  const season = target.season || pinnedSeason || productSeason || ''
-  if ((pinnedSeason && pinnedSeason !== season) || (productSeason && productSeason !== season))
-    return []
+  const season=commonSeason([target.season,product?.season||'',...required.map(g=>g.season)])
+  if(!season) return []
   const used = new Set(required.map((g) => g.category))
   const candidates = [
     ...required,

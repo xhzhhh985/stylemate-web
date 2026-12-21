@@ -570,3 +570,11 @@ body:has(dialog[open]) {
     max-width: 100%;
   }
 }
+
+.fit-check.match-feedback { display:block; font-size:14px; line-height:1.75; }
+.fit-check summary { cursor:pointer; font-weight:600; }
+.skip-item { width:100%; margin-top:12px; font-size:14px; line-height:1.8; }
+.skip-item summary { cursor:pointer; font-weight:600; }
+.skip-item small { display:block; color:var(--muted); }
+.skip-item button { border:1px solid; padding:4px 9px; margin:4px 6px 0 0; }
+.skip-item button:hover { color:var(--accent); }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SeasonPicker from './SeasonPicker.vue'
+import { colors } from '../labels'
 import { computed, nextTick, ref } from 'vue'
 import ClosetBrowser from './ClosetBrowser.vue'
 import type { Garment, Outfit, LookDraft } from '../outfitTypes'
@@ -26,7 +28,7 @@ const draft = ref<LookDraft>({
   garments: [...(look?.garments ?? [])], published: props.publish,
   ...(props.seed ? {
     title: props.seed.title, garments: [...props.seed.garments], scene: props.seed.scene,
-    season: ['春','夏','秋','冬','四季'].includes(props.seed.season) ? props.seed.season : '四季',
+    season: /^(四季|[春夏秋冬]+)$/.test(props.seed.season) ? props.seed.season : '四季',
     color: props.seed.color ?? '', style: props.seed.style ?? '',
   } : {}),
 })
@@ -147,9 +149,9 @@ function submit() {
       <div class="form-grid">
         <label class="full">穿搭名称<input v-model="draft.title" maxlength="50" required placeholder="例如：秋日通勤" /></label>
         <label>场景<input v-model="draft.scene" maxlength="30" placeholder="日常" /></label>
-        <label>季节<select v-model="draft.season"><option v-for="s in ['春','夏','秋','冬','四季']" :key="s">{{ s }}</option></select></label>
+        <SeasonPicker v-model="draft.season" />
         <label>主色调<input v-model="draft.color" list="look-colors" maxlength="20" placeholder="选择或输入颜色" /></label>
-        <datalist id="look-colors"><option v-for="c in ['白','黑','绿','蓝','棕','灰','红']" :key="c">{{ c }}</option></datalist>
+        <datalist id="look-colors"><option v-for="c in colors" :key="c">{{ c }}</option></datalist>
         <label>风格<input v-model="draft.style" list="look-styles" maxlength="30" placeholder="选择或输入风格" /></label>
         <datalist id="look-styles"><option v-for="style in ['休闲','通勤','运动','简约','复古','甜美','正式']" :key="style">{{ style }}</option></datalist>
         <label class="full">搭配说明<textarea v-model="draft.description" maxlength="300" placeholder="介绍这套搭配的思路"></textarea></label>

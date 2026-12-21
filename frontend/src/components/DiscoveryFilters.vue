@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { colors } from '../labels'
 import { computed, ref } from 'vue'
 import type { Filters } from '../discovery'
 const filters = defineModel<Filters>({ required: true })
 const more = ref(false)
 const options = [
   { key: 'season', label: '季节', values: ['春','夏','秋','冬','四季'] },
-  { key: 'color', label: '颜色', values: ['白','黑','绿','蓝','棕','灰','红'] },
+  { key: 'color', label: '颜色', values: colors },
   { key: 'category', label: '品类', values: ['上衣','下装','连衣裙','外套','鞋子','配饰'] },
 ] as const
 const active = computed(() => options.map(o => filters.value[o.key]).filter(Boolean))

@@ -1,11 +1,12 @@
+import { fitsSeason } from './labels.ts'
 import type { Garment, Outfit } from './outfitTypes'
 
 const seasons = ['春', '夏', '秋', '冬']
 export function recreate(reference: Pick<Outfit, 'season' | 'garments'>, closet: Garment[]) {
-  const options = seasons.includes(reference.season) ? [reference.season] : seasons
+  const options = seasons.filter(s=>reference.season==='混合'||fitsSeason(reference.season,s))
   // Try one coherent season at a time. Reserve exact matches before substitutes.
   const looks = options.map(season => {
-    const available = closet.filter(g => g.season === season || g.season === '四季')
+    const available = closet.filter(g => fitsSeason(g.season,season))
     const used = new Set<number>()
     const slots = reference.garments.map(source => {
       const candidates = available.filter(g => g.category === source.category).map(item => ({

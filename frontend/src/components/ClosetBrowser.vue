@@ -29,7 +29,7 @@ const fields = [
   { key: 'season', label: '季节' }, { key: 'color', label: '颜色' }, { key: 'style', label: '风格' },
 ] as const
 const options = computed(() => fields.map(field => ({
-  ...field, values: [...new Set([...props.items.map(g => g[field.key]), filters[field.key]].filter(Boolean))],
+  ...field, values: field.key==='season'?['春','夏','秋','冬','四季']: [...new Set([...props.items.map(g => g[field.key]), filters[field.key]].filter(Boolean))],
 })))
 watch(filters, () => {
   limit.value = batchSize

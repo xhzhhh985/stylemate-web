@@ -11,6 +11,7 @@ export const styles = ['通勤', '休闲', '运动', '复古', '正式', '甜美
 function normalizeRequest(value: string) {
   return value.trim()
     .replace(/([春夏秋冬])(?:天|季)/g, '$1')
+    .replace(/米白/g,'白')
     .replace(/上班|办公/g, '通勤')
     .replace(/出游|旅游/g, '旅行')
 }
