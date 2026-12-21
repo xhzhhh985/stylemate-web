@@ -729,8 +729,8 @@ async function runMatch(accepted?: Goal) {
       const shortcut=Object.hasOwn(scenes,text) ? scenes[text] : undefined
       goal = accepted ?? (shortcut?{name:text,category:'',color:'',season:'',...shortcut}:localGoal(text, goal))
       if (!accepted && !shortcut && text && (!goal || needsConfirmation(text,goal))) {
-        if (uid) {
-          const data = await wardrobeRequest<{source:string;intent?:Partial<Goal>&{valid:boolean}}>(uid,'ai/intent','POST',{text}).catch(()=>undefined)
+        {
+          const data = await wardrobeRequest<{source:string;intent?:Partial<Goal>&{valid:boolean}}>(uid,uid ? 'ai/intent' : 'ai/guest/intent','POST',{text}).catch(()=>undefined)
           if (ticket !== generation) return
           const parsed = data?.intent
           if ((data?.source === 'qwen' || data?.source === 'zhipu') && parsed?.valid) {
@@ -751,8 +751,14 @@ async function runMatch(accepted?: Goal) {
     const candidates = generatedOutfits.value
     if (!candidates.length) { matchError.value = explainGap(goal); return }
     sorted.value = candidates.slice(0,3)
-    if (uid) {
-      const data = await wardrobeRequest<{source:string;picks:{index:number;reason:string}[]}>(uid,'ai/rank','POST',{
+    {
+      const garments = uid ? undefined : Object.fromEntries(
+        candidates.flatMap(look => look.garments.filter(g => g.id !== 0).map(
+          ({ id, category, color, season, style }) => [id, { category, color, season, style }],
+        )),
+      )
+      const data = await wardrobeRequest<{source:string;picks:{index:number;reason:string}[]}>(uid,uid ? 'ai/rank' : 'ai/guest/rank','POST',{
+        garments,
         product:trial.value ? {category:photoCategory.value,color:photoColor.value,season:photoSeason.value,style:photoStyle.value} : undefined,
         looks:candidates.map(o=>o.garments.map(g=>g.id)), required:selectedMatchIds.value,
         target:{valid:true,category:goal.category||undefined,color:goal.color||undefined,season:goal.season||undefined,

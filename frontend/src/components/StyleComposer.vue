@@ -192,7 +192,8 @@ function confirmPhoto(action: 'try' | 'similar' | 'add') {
         {{ s }}
       </button>
     </div>
-    <small v-if="uid" class="privacy-hint"
+    <small v-if="!uid" class="privacy-hint">游客也能体验 AI 搭配。云端仅接收需求文字和候选单品标签，照片保留在本机。</small>
+    <small v-else class="privacy-hint"
       >开启云端后，当前 AI 服务商会收到需求文字和候选标签。只有点击识别才会发送所选图片。</small
     >
     <dialog

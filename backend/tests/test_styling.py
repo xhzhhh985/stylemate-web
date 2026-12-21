@@ -36,6 +36,19 @@ class StylingTest(ApiFixture):
             self.assertEqual(self.author.post(AI+"rank", json=dict(body, **change)).status_code, 422)
 
 
+    @patch.dict(os.environ, AI_MODE="mock")
+    def test_guest_rank_uses_only_supplied_tags(self):
+        tags = dict(category="上衣", color="蓝", season="夏", style="通勤")
+        body = dict(looks=[[1, 2]], required=[1], target=dict(valid=True, season="夏"),
+                    garments={"1": tags, "2": dict(tags, category="下装")})
+        with patch("app.styling.owned", side_effect=AssertionError("private lookup")):
+            response = self.reader.post(AI+"guest/rank", json=body)
+            self.assertEqual(response.json()["picks"][0]["index"], 0)
+            for change in [dict(garments={}), dict(required=[3]), dict(target=dict(valid=True, season="冬"))]:
+                self.assertEqual(self.reader.post(AI+"guest/rank", json=dict(body, **change)).status_code, 422)
+        self.assertEqual(self.reader.post(AI+"rank", json=body).status_code, 401)
+        self.assertEqual(self.reader.post(AI+"guest/intent", json=dict(text="夏天上班")).json()["source"], "mock")
+
     def test_remote_rank_cannot_introduce_other_items_or_send_photos(self):
         from app.styling import Choice, Ranking
         from test_wardrobe import SHIRT

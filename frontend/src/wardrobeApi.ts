@@ -1,10 +1,10 @@
 export async function wardrobeRequest<T>(
-  userId: number, path: string, method = 'GET', body?: unknown,
+  userId: number | undefined, path: string, method = 'GET', body?: unknown,
 ): Promise<T> {
   const response = await fetch('/api/v1/' + path, {
     method, cache: 'no-store',
     ...(path.startsWith('ai/') ? {signal: AbortSignal.timeout(20_000)} : {}),
-    headers: { 'Content-Type': 'application/json', 'X-StyleMate-User': String(userId) },
+    headers: { 'Content-Type': 'application/json', ...(userId ? { 'X-StyleMate-User': String(userId) } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).catch(() => { throw new Error('无法连接服务器，请检查网络后重试') })
   if (response.status === 204) return undefined as T

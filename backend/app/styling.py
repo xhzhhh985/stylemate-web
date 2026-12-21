@@ -84,7 +84,16 @@ class Intent(BaseModel):
 
 @router.post("/intent")
 async def interpret(body: Prompt, user: Owner):
-    source, parsed = await ask(user.id, "提取穿衣需求。无关、矛盾、无法满足或问候返回valid=false，"
+    return await parse_prompt(body, user.id)
+
+
+@router.post("/guest/intent")
+async def guest_intent(body: Prompt):
+    return await parse_prompt(body, 0)
+
+
+async def parse_prompt(body: Prompt, uid: int):
+    source, parsed = await ask(uid, "提取穿衣需求。无关、矛盾、无法满足或问候返回valid=false，"
         "否则valid=true，仅填明确条件，不推测未提及的颜色季节。可选字段：category上衣/下装/连衣裙/外套/鞋子/配饰，"
         "color黑/白/绿/红/棕/灰/蓝，season春/夏/秋/冬/四季，style休闲/通勤/运动/简约/复古/甜美/正式，"
         "scene约会/通勤/日常/运动/旅行/聚会/面试。", body.text, Intent, {"valid": True})
@@ -130,6 +139,28 @@ def explanation(reason, tags, target):
 
 @router.post("/rank")
 async def rank(body: RankRequest, user: Owner, db: DB):
+    options = collect_options(body, lambda key: owned(db, Garment, user, key).details)
+    uid = user.id
+    db.rollback()  # Release the read transaction before waiting for the provider.
+    return await rank_options(uid, body.target, options)
+
+
+class GuestRankRequest(RankRequest):
+    garments: dict[int, ProductTags] = Field(max_length=96)
+
+
+@router.post("/guest/rank")
+async def guest_rank(body: GuestRankRequest):
+    # Guest IDs belong to the browser. Never resolve them against private records.
+    def guest_tags(key):
+        if key not in body.garments or key <= 0:
+            raise HTTPException(422, "演示单品信息不完整")
+        return body.garments[key].model_dump()
+
+    return await rank_options(0, body.target, collect_options(body, guest_tags))
+
+
+def collect_options(body, get_tags):
     target = body.target
     options = []
     for ids in body.looks:
@@ -140,7 +171,7 @@ async def rank(body: RankRequest, user: Owner, db: DB):
             if key == 0 and body.product:
                 tags.append(body.product.model_dump())
             else:
-                details = owned(db, Garment, user, key).details
+                details = get_tags(key)
                 tags.append({k: details[k] for k in ProductTags.model_fields})
         cats = {g["category"] for g in tags}
         valid_base = (not cats.intersection({"上衣", "下装"}) if "连衣裙" in cats
@@ -154,8 +185,10 @@ async def rank(body: RankRequest, user: Owner, db: DB):
                 or (target.style and not any(g["style"] == target.style for g in tags))):
             raise HTTPException(422, "搭配不满足条件，请重新筛选")
         options.append(tags)
-    uid = user.id
-    db.rollback()  # Release the read transaction before waiting for the provider.
+    return options
+
+
+async def rank_options(uid, target, options):
     prompt = json.dumps(dict(target=target.model_dump(), looks=options), ensure_ascii=False)
     source, result = await ask(uid, '根据条件为候选整套排序，最多3套，不重复。返回{"picks":'
         '[{"index":0,"reason":"季节协调"}]}，index从0开始，reason仅限色彩呼应/风格一致/层次搭配/场景适配/季节协调。',
