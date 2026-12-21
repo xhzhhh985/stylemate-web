@@ -23,7 +23,6 @@ const emit = defineEmits<{
   product: [g: Garment, similar: boolean]
   clearPhoto: []
   add: [g?: Garment]
-  login: []
 }>()
 const scenes = ['日常通勤', '周末出游', '约会晚餐', '运动休闲']
 const chosen = computed(() => props.items.filter((g) => ids.value.includes(g.id)))
@@ -38,10 +37,6 @@ let request = 0
 function clearStaged() {
   staged.value = []
   error.value = ''
-}
-function login() {
-  dialog.value?.close()
-  emit('login')
 }
 function open(kind: 'closet' | 'photo') {
   pane.value = kind
@@ -192,7 +187,7 @@ function confirmPhoto(action: 'try' | 'similar' | 'add') {
         {{ s }}
       </button>
     </div>
-    <small v-if="!uid" class="privacy-hint">游客也能体验 AI 搭配。云端仅接收需求文字和候选单品标签，照片保留在本机。</small>
+    <small v-if="!uid" class="privacy-hint">游客可用 AI 搭配。云端会收到需求和候选标签，只有点击「AI 识别」才会发送所选商品图。</small>
     <small v-else class="privacy-hint"
       >开启云端后，当前 AI 服务商会收到需求文字和候选标签。只有点击识别才会发送所选图片。</small
     >
@@ -247,14 +242,12 @@ function confirmPhoto(action: 'try' | 'similar' | 'add') {
             <div>
               <img :src="draft.imageUrl" alt="商品预览" />
               <IdentifyPhoto
-                v-if="uid"
                 :uid="uid"
                 :image="draft.imageUrl!"
                 purpose="product"
                 @apply="applyFields"
                 @blocked="blocked = $event"
               />
-              <button v-else class="text-button" @click="login">登录后可用 AI 识别</button>
             </div>
             <div>
               <label>商品名称<input v-model="draft.name" maxlength="50" /></label>

@@ -1029,7 +1029,7 @@ function chooseWardrobePhoto(event: Event) {
               <p>说说今天的安排，或从衣橱里挑一件开始。</p>
               <StyleComposer :key="authUser?.id??0" v-model:text="query" v-model:ids="selectedMatchIds"
                 :uid="authUser?.id" :busy="matching" :items="items" :photo="photoImage?product:undefined" :colors="colorTones"
-                :similar="photoUse==='similar'" @clear-photo="clearPhoto" @product="selectProduct" @add="importProduct" @login="openAuth()" @run="submit"/>
+                :similar="photoUse==='similar'" @clear-photo="clearPhoto" @product="selectProduct" @add="importProduct" @run="submit"/>
             </div>
             <button v-if="page==='home' && heroLook" type="button" class="poster" @click="visitLook(heroLook)">
               <span class="label">LOOK 01.</span>

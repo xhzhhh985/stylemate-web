@@ -57,9 +57,22 @@ def status(user: Owner):
 
 @router.post("/identify")
 async def identify(body: Photo, user: Owner):
+    return await identify_image(body, user.id)
+
+
+class GuestProductPhoto(Photo):
+    purpose: Literal["product"]
+
+
+@router.post("/guest/identify")
+async def guest_identify(body: GuestProductPhoto):
+    return await identify_image(body, 0)
+
+
+async def identify_image(body: Photo, uid: int):
     image = await run_in_threadpool(sanitized_image, body.image)
     source, tags = await ask(
-        user.id, "识别单件服饰。多件返回status=multiple，非服饰返回unknown。"
+        uid, "识别单件服饰。多件返回status=multiple，非服饰返回unknown。"
         "单件返回status=ok，name简短中文名，category上衣/下装/外套/鞋子/连衣裙/配饰，"
         "color绿/白/蓝/红/灰/棕/黑，seasons数组春/夏/秋/冬或四季，"
         "style休闲/通勤/运动/简约/复古/甜美/正式。不确定的字段省略。",

@@ -6,7 +6,7 @@ type Tags = Partial<Pick<Garment, 'category' | 'color' | 'name' | 'style'>> & {
   seasons: string[]
   status: string
 }
-const props = defineProps<{ uid: number; image: string; purpose: 'product' | 'garment' }>()
+const props = defineProps<{ uid?: number; image: string; purpose: 'product' | 'garment' }>()
 const emit = defineEmits<{ apply: [tags: Partial<Garment>]; blocked: [value: boolean] }>()
 const busy = ref(false)
 const message = ref('')
@@ -26,7 +26,7 @@ async function identify() {
   try {
     const { source, tags } = await wardrobeRequest<{ source: string; tags?: Tags }>(
       props.uid,
-      'ai/identify',
+      !props.uid && props.purpose === 'product' ? 'ai/guest/identify' : 'ai/identify',
       'POST',
       { image: props.image, purpose: props.purpose },
     )

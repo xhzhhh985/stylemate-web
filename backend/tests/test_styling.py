@@ -49,6 +49,18 @@ class StylingTest(ApiFixture):
         self.assertEqual(self.reader.post(AI+"rank", json=body).status_code, 401)
         self.assertEqual(self.reader.post(AI+"guest/intent", json=dict(text="夏天上班")).json()["source"], "mock")
 
+    @patch.dict(os.environ, AI_MODE="mock")
+    def test_guest_identification_only_accepts_product_photos(self):
+        url = AI + "guest/identify"
+        photo = dict(image=PNG_ONE_PIXEL, purpose="product")
+        result = self.reader.post(url, json=photo)
+        self.assertEqual(result.json()["tags"]["status"], "ok")
+        self.assertEqual(self.reader.post(AI+"identify", json=photo).status_code, 401)
+        for invalid in [dict(purpose="garment"), dict(image="https://example.org/image.png"),
+                        dict(image=PNG_ONE_PIXEL[:34])]:
+            self.assertEqual(self.reader.post(url, json=dict(photo, **invalid)).status_code, 422)
+        self.assertEqual(self.reader.get("/api/v1/garments").status_code, 401)
+
     def test_remote_rank_cannot_introduce_other_items_or_send_photos(self):
         from app.styling import Choice, Ranking
         from test_wardrobe import SHIRT
