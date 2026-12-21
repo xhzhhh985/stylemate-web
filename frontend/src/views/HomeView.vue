@@ -1045,7 +1045,7 @@ function chooseWardrobePhoto(event: Event) {
             </div>
             <div v-if="resultVisible" class="results">
               <div class="edit-heading"><h2><StyleIcon name="star"/>为你找到 {{sorted.length}} 套搭配</h2>
-                <span>{{rankLabel}}</span>
+                <span>{{ confirmed && describeGoal(confirmed) ? describeGoal(confirmed) + ' · ' : '' }}{{rankLabel}}</span>
                 <button v-if="sorted.length>1" class="outline-button" @click="comparePair"><StyleIcon name="swap"/>对比前两套</button>
               </div>
               <div class="ed-grid">

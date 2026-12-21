@@ -99,12 +99,16 @@ figure {
   font-size: 12px;
 }
 figure img,
-figure svg {
+figure .garment-art.compact {
   display: block;
   width: 100%;
   height: 80px;
   object-fit: contain;
   background: var(--soft);
+}
+figcaption {
+  margin-top: 5px;
+  line-height: 1.5;
 }
 .options {
   display: flex;
@@ -133,8 +137,7 @@ figure svg {
     padding: 18px;
   }
   .options {
-    position: sticky;
-    bottom: 0;
+    margin-top: 12px;
     background: var(--panel);
     padding-block: 8px;
   }

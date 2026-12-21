@@ -8,11 +8,20 @@ export type Goal = {
   scene?: string
 }
 export const styles = ['通勤', '休闲', '运动', '复古', '正式', '甜美', '简约']
+function normalizeRequest(value: string) {
+  return value.trim()
+    .replace(/([春夏秋冬])(?:天|季)/g, '$1')
+    .replace(/上班|办公/g, '通勤')
+    .replace(/出游|旅游/g, '旅行')
+}
+
 export function localGoal(value: string, target: Goal | null): Goal | null {
   const name = value.trim()
-  const style = styles.find((s) => name.includes(s))
+  const normalized = normalizeRequest(name)
+  const style = styles.find((s) => name.includes(s)) ??
+    (normalized.includes('通勤') ? '通勤' : undefined)
   const scene = ['约会', '通勤', '日常', '运动', '旅行', '聚会', '面试'].find((s) =>
-    name.includes(s),
+    normalized.includes(s),
   )
   if (!style && !scene && !target) return null
   return {
@@ -33,7 +42,7 @@ export function describeGoal(g: Goal) {
 }
 
 export function needsConfirmation(value: string, g: Goal) {
-  let rest = value.trim()
+  let rest = normalizeRequest(value)
   for (const w of [g.category, g.color, g.season, g.style, g.scene, g.keyword])
     if (w) rest = rest.replaceAll(w, '')
   return !!rest.replace(/[色季的款，、。\s]/g, '')

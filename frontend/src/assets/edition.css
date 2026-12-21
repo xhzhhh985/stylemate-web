@@ -350,6 +350,9 @@ body:has(dialog[open]) {
   background: var(--ink);
 }
 .match-feedback {
+  max-width: 850px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
   background: var(--panel);
   border-left: 4px solid var(--accent);
   padding: 15px;

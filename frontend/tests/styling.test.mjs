@@ -3,6 +3,15 @@ import assert from 'node:assert/strict'
 import { localGoal, needsConfirmation } from '../src/styleIntent.ts'
 import { recommendFromWardrobe } from '../src/wardrobeRecommendations.ts'
 
+test('口语季节和上班场景无需联网，未理解的限制仍须确认', () => {
+  const target = localGoal('夏天上班', { season: '夏', category: '', color: '' })
+  assert.equal(target.scene, '通勤')
+  assert.equal(target.style, '通勤')
+  assert.equal(needsConfirmation('夏天上班', target), false)
+  assert.equal(needsConfirmation('夏天上班不要穿裙子', target), true)
+  assert.equal(needsConfirmation('夏天上班', localGoal('夏天上班', null)), true)
+})
+
 test('prompt constraints are never relaxed by local parsing', () => {
   assert.equal(localGoal('你好', null), null)
   const target = localGoal('秋季绿色外套通勤', { category: '外套', season: '秋', color: '绿' })
