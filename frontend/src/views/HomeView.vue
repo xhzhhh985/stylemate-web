@@ -764,21 +764,22 @@ async function runMatch(accepted?: Goal, paging=false) {
       const shortcut=Object.hasOwn(scenes,text) ? scenes[text] : undefined
       goal = accepted ?? (shortcut?{name:text,category:'',color:'',season:'',...shortcut}:localGoal(text, goal))
       if (!accepted && !shortcut && text && (!goal || needsConfirmation(text,goal))) {
-        {
-          const data = await wardrobeRequest<{source:string;intent?:Partial<Goal>&{valid:boolean}}>(uid,uid ? 'ai/intent' : 'ai/guest/intent','POST',{text}).catch(()=>undefined)
-          if (ticket !== generation) return
-          const parsed = data?.intent
-          if ((data?.source === 'qwen' || data?.source === 'zhipu') && parsed?.valid) {
-            goal = {name:text, color:goal?.color || parsed.color || '', category:goal?.category || parsed.category || '',
-              season:goal?.season || parsed.season || '', style:goal?.style || parsed.style,scene:goal?.scene || parsed.scene}
-          } else if (parsed?.valid === false) goal = null
-        }
+        const data = await wardrobeRequest<{source:string;intent?:Partial<Goal>&{valid:boolean}}>(uid,uid ? 'ai/intent' : 'ai/guest/intent','POST',{text}).catch(()=>undefined)
+        if (ticket !== generation) return
+        const parsed = data?.intent
+        if ((data?.source === 'qwen' || data?.source === 'zhipu') && parsed?.valid) {
+          goal = {name:text, color:goal?.color || parsed.color || '', category:goal?.category || parsed.category || '',
+            season:goal?.season || parsed.season || '', style:goal?.style || parsed.style,scene:goal?.scene || parsed.scene}
+        } else if (parsed?.valid === false) goal = null
         if (goal && describeGoal(goal)) {
           proposal.value = goal
           matchError.value = '请核对识别出的条件。未列出的要求不会参与筛选。'
           return
         }
-        goal = null
+        matchError.value = !data || ['limited','fallback','local'].includes(data.source)
+          ? '暂时无法用 AI 理解这句话。可以重试，或选择“周末出游”等快捷场景。'
+          : '没看懂这次的穿搭需求。试试“出去玩”“夏天上班”或“绿色外套”。'
+        return
       }
     }
     if (!goal) { matchError.value = '请输入穿搭需求，或选一件衣物开始。'; return }

@@ -127,7 +127,7 @@ async def guest_intent(body: Prompt):
 
 
 async def parse_prompt(body: Prompt, uid: int):
-    source, parsed = await ask(uid, "提取穿衣需求。无关、矛盾、无法满足或问候返回valid=false，"
+    source, parsed = await ask(uid, "这是穿搭助手，用户可以只说活动安排。出去玩、出游对应旅行，逛街、散步对应日常，聚餐对应聚会。仅有场景也有效。无关、矛盾、无法满足或问候返回valid=false，"
         "否则valid=true，仅填明确条件，不推测未提及的颜色季节。可选字段：category上衣/下装/连衣裙/外套/鞋子/配饰，"
         "color黑/白/绿/红/棕/灰/蓝/米/卡其/藏青/粉/紫/黄/橙/酒红/驼/军绿/浅蓝/深灰，season春/夏/秋/冬/四季，style休闲/通勤/运动/简约/复古/甜美/正式，"
         "scene约会/通勤/日常/运动/旅行/聚会/面试。", body.text, Intent, {"valid": True})

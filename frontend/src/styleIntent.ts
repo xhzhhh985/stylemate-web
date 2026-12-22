@@ -13,7 +13,8 @@ function normalizeRequest(value: string) {
     .replace(/([春夏秋冬])(?:天|季)/g, '$1')
     .replace(/米白/g,'白')
     .replace(/上班|办公/g, '通勤')
-    .replace(/出游|旅游/g, '旅行')
+    .replace(/(?:今天|明天|周末)?(?:我想|想|准备|打算)?(?:出去玩(?:儿)?|出门玩|去玩|出游|旅游)/g, '旅行')
+    .replace(/逛街|散步/g, '日常')
 }
 
 export function localGoal(value: string, target: Goal | null): Goal | null {

@@ -12,6 +12,17 @@ test('口语季节和上班场景无需联网，未理解的限制仍须确认',
   assert.equal(needsConfirmation('夏天上班', localGoal('夏天上班', null)), true)
 })
 
+test('只说出游活动也能搭配，额外限制不能丢失', () => {
+  for (const text of ['出去玩', '周末出去玩', '明天想出去玩儿', '出门玩']) {
+    const goal = localGoal(text, null)
+    assert.equal(goal.scene, '旅行')
+    assert.equal(needsConfirmation(text, goal), false)
+  }
+  const phrase = '出去玩不要裙子'
+  assert.equal(needsConfirmation(phrase, localGoal(phrase, null)), true)
+  assert.equal(localGoal('你好', null), null)
+})
+
 test('prompt constraints are never relaxed by local parsing', () => {
   assert.equal(localGoal('你好', null), null)
   const target = localGoal('秋季绿色外套通勤', { category: '外套', season: '秋', color: '绿' })
