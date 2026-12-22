@@ -2,7 +2,7 @@
 
 StyleMate 是一个以个人数字衣橱为基础的 Web 穿搭助手。
 
-当前开发版为 `v0.2.0-alpha.42.4`，使用 Vue 3、TypeScript、FastAPI 和 SQLAlchemy。支持私人衣橱、规则搭配、社区发布、互动和内容管理。
+当前开发版为 `v0.2.0-alpha.42.5`，使用 Vue 3、TypeScript、FastAPI 和 SQLAlchemy。支持私人衣橱、规则搭配、社区发布、互动和内容管理。
 
 ## 智能搭配与试搭草稿
 
@@ -21,6 +21,7 @@ StyleMate 是一个以个人数字衣橱为基础的 Web 穿搭助手。
 - `off` 为默认值。手动填写标签，本地规则推荐。
 - `mock` 使用固定示例和模拟排序，不访问模型服务，适合验证界面与保存流程。
 - `qwen` 使用北京地域的 `DASHSCOPE_API_KEY`，以 [Qwen3.5-Flash](https://help.aliyun.com/zh/model-studio/qwen3-5-flash) 处理识图、文字和排序，关闭深度思考，按量计费。
+- Windows 若使用全局网络隧道，可设置 `QWEN_DIRECT_INTERFACE=WLAN`，用指定网卡的 IPv4 和 DNS 直连千问。网卡不可用时回退本地搭配，清空该项并重启可恢复默认网络。
 - `zhipu` 需要同时设置 `AI_API_KEY`。先核对账号的免费权限、配额和数据处理条款。仅调用 [GLM-4.6V-Flash](https://docs.bigmodel.cn/cn/guide/models/free/glm-4.6v-flash) 和 [GLM-4.7-Flash](https://docs.bigmodel.cn/cn/guide/models/free/glm-4.7-flash)，不自动换付费模型。仅模型名称受程序限制，实际价格以服务商为准。
 
 游客也可使用云端需求解析和演示衣橱排序。游客排序仅使用浏览器提供的候选标签，不读取账号数据。游客可以识别商品图，私人衣橱识图仍需登录。仅主动点击识别时向当前服务商发送当前选择的单图，服务端重新编码去除元数据。文字解析会发送需求，排序只发送结构化条件和候选标签、临时序号。不要在需求中输入隐私信息。仅建立连接超时会重试一次，已发送的请求不重发。需求解析总等待上限为 4 秒，识图和排序为 12 秒。应用不设用户调用次数上限，不自动切换服务商。未配置密钥、超时、限流或返回异常时使用本地规则，识图可手动填写。模拟数据不用于评价识别准确率。

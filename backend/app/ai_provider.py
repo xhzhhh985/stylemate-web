@@ -10,6 +10,8 @@ from typing import TypeVar
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from app.qwen_direct import HOST, direct_route
+
 VISION = "glm-4.6v-flash"
 TEXT = "glm-4.7-flash"
 URL = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
@@ -32,7 +34,14 @@ _clients: dict[asyncio.AbstractEventLoop, httpx.AsyncClient] = {}
 @asynccontextmanager
 async def provider_lifespan(app):
     loop = asyncio.get_running_loop()
-    async with httpx.AsyncClient(limits=httpx.Limits(keepalive_expiry=30)) as client:
+    route = direct_route()
+    mounts = {"https://" + HOST: route} if route else {}
+    if route:
+        try:
+            await route.refresh()
+        except httpx.ConnectError:
+            logging.getLogger(__name__).warning("DashScope direct route is not ready")
+    async with httpx.AsyncClient(mounts=mounts, limits=httpx.Limits(keepalive_expiry=30)) as client:
         _clients[loop] = client
         try:
             yield
@@ -47,7 +56,8 @@ async def _connection():
         yield client
     else:
         # Standalone callers without the FastAPI lifespan own their client.
-        async with httpx.AsyncClient() as temporary:
+        route = direct_route()
+        async with httpx.AsyncClient(mounts={"https://" + HOST: route} if route else {}) as temporary:
             yield temporary
 
 

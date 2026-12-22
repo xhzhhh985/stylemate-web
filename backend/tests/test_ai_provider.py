@@ -85,3 +85,22 @@ class ProviderTest(unittest.IsolatedAsyncioTestCase):
             post.side_effect = ai.httpx.ConnectTimeout("offline")
             self.assertEqual(await ai.ask(*args), ("fallback", None))
             self.assertEqual(post.call_count, 2)
+
+    async def test_direct_route_keeps_host_and_changes_address_on_timeout(self):
+        from app.qwen_direct import DirectQwen, HOST
+        route = DirectQwen("WLAN")
+        request = ai.httpx.Request("POST", ai.QWEN_URL, json={})
+        with patch("app.qwen_direct.resolve", return_value=("10.0.0.1", ["1.1.1.1", "1.0.0.1"], 60)) as lookup, patch.object(
+                ai.httpx.AsyncHTTPTransport, "handle_async_request", new_callable=AsyncMock) as send:
+            send.side_effect = [ai.httpx.ConnectTimeout("offline"), ai.httpx.Response(200)]
+            async with route:
+                with self.assertRaises(ai.httpx.ConnectTimeout):
+                    await route.handle_async_request(request)
+                await route.handle_async_request(request)
+                with self.assertRaises(ai.httpx.ConnectError):
+                    await route.handle_async_request(ai.httpx.Request("GET", ai.URL))
+            lookup.assert_called_once()
+            self.assertEqual([call.args[0].url.host for call in send.call_args_list], ["1.1.1.1", "1.0.0.1"])
+            for call in send.call_args_list:
+                self.assertEqual(call.args[0].headers["host"], HOST)
+                self.assertEqual(call.args[0].extensions["sni_hostname"], HOST)
