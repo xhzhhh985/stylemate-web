@@ -18,6 +18,9 @@ __pycache__/
 
 # Local data and user uploads
 *.db
+*.db-*
+backups/
+SHA256SUMS
 *.sqlite
 *.sqlite3
 uploads/

@@ -1,0 +1,15 @@
+services:
+  stylemate:
+    build: .
+    environment:
+      AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:?Set a production signing secret}
+      AI_MODE: ${AI_MODE:-off}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+    ports:
+      - "127.0.0.1:18000:8000"
+    volumes:
+      - stylemate-data:/data
+    restart: unless-stopped
+volumes:
+  stylemate-data:

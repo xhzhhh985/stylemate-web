@@ -22,10 +22,11 @@ password_hash = PasswordHash.recommended()
 dummy_hash = password_hash.hash("not-a-real-user-password")
 cookie_name = "stylemate_session"
 session_seconds = 24 * 60 * 60
-is_production = os.getenv("APP_ENV", "development").lower() == "production"
-secret_key = os.getenv("AUTH_SECRET_KEY") or secrets.token_urlsafe(48)
+is_production = os.getenv("APP_ENV", "development").strip().lower() == "production"
+secret_key = os.getenv("AUTH_SECRET_KEY", "").strip()
 if is_production and len(secret_key) < 32:
     raise RuntimeError("AUTH_SECRET_KEY must contain at least 32 characters in production")
+secret_key = secret_key or secrets.token_urlsafe(48)
 
 
 class RegisterRequest(BaseModel):

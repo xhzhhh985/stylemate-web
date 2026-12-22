@@ -20,6 +20,18 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m unittest discover -s tests -v
 
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and check isolated release
+        run: |
+          export AUTH_SECRET_KEY="$(openssl rand -hex 32)"
+          docker compose up --build -d --wait --wait-timeout 120
+          curl -fsS http://127.0.0.1:18000/ | grep 'id="app"'
+          curl -fsS http://127.0.0.1:18000/api/v1/ready | grep ready
+          docker compose down -v
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

@@ -1,0 +1,16 @@
+**
+!frontend/package*.json
+!frontend/tsconfig*.json
+!frontend/env.d.ts
+!frontend/index.html
+!frontend/vite.config.ts
+!frontend/src/**
+!frontend/public/**
+!backend/app/**
+!backend/migrations/**
+!backend/requirements.txt
+!backend/alembic.ini
+!backend/backup.py
+**/__pycache__/
+**/.env*
+**/*.db*
