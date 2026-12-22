@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { outdoorCandidate, sceneScore } from '../scenes'
 import { tones as colorTones, commonSeason, fitsSeason } from '../labels'
 import FitSettings from '../components/FitSettings.vue'
 import PurchaseNote from '../components/PurchaseNote.vue'
@@ -523,18 +524,20 @@ const skipped = ref<number[]>([])
 const seen = ref<string[]>([])
 const pool = computed(()=>items.value.filter(g=>!skipped.value.includes(g.id)))
 function findLooks(target: Goal, limit = 8) {
+  const wardrobe = pool.value.filter(g => selectedMatchIds.value.includes(g.id) ||
+    target.category===g.category || outdoorCandidate(g,target.scene))
+    .sort((a,b)=>sceneScore(b,target.scene)-sceneScore(a,target.scene))
   return mode.value === 'text'
-    ? recommendFromWardrobe(pool.value, { ...target, styleFilter: target.style }, undefined, limit)
-    : composeLooks(pool.value, selectedMatchIds.value, target, photoImage.value ? product.value : undefined, trial.value, limit)
+    ? recommendFromWardrobe(wardrobe, { ...target, styleFilter: target.style }, undefined, limit)
+    : composeLooks(wardrobe, selectedMatchIds.value, target, photoImage.value ? product.value : undefined, trial.value, limit)
 }
 const generatedOutfits = computed<Outfit[]>(() => {
   const target = recommendationTarget.value
   if (!target || !confirmed.value) return []
   const anchorId = trial.value ? 0 : mode.value === 'item' ? selectedItem.value?.id : undefined
   const preference = (g:Garment)=>prefs.value.styles.includes(g.style)
-  const school = /上学|上课|自习|校园|图书馆/.test(target.scene || '')
   const score = (look:{garments:Garment[]})=>look.garments.reduce((sum,g)=>sum + Number(preference(g)) +
-    (school && ['休闲','简约','运动'].includes(g.style) ? 0.6 : 0),0)/look.garments.length
+    sceneScore(g,target.scene),0)/look.garments.length
   const looks = findLooks(target, 60).sort((a,b)=>score(b)-score(a))
   return looks.map((look, index) => {
     const anchor = look.garments.find(item => item.id === anchorId) ?? look.garments.find(item =>
@@ -733,6 +736,7 @@ function explainGap(target: Goal) {
   if (!available.length) return '没有符合指定季节的衣物，请调整季节或录入衣物。'
   if (target.style && !available.some(i=>i.style===target.style)) return '缺少符合条件的'+target.style+'风格单品，请调整风格或补充衣物。'
   if (mode.value === 'text' && target.category && !available.some(i=>i.category===target.category && (!target.color||i.color===target.color))) return '缺少符合条件的'+target.color+target.category+'，请修改需求或补充衣物。'
+  if (['爬山','徒步'].includes(target.scene||'')) return '现有衣物无法组成这套户外搭配，请检查是否有同季节的上衣和裤装，或调整指定单品。'
   const missing = ['上衣','下装'].filter(c=>!available.some(g=>g.category===c))
   return missing.length ? '无法搭出整套，请补充合适的'+missing.join('、')+'或连衣裙。' : '没有可用的完整组合，请修改条件或补充衣物。'
 }

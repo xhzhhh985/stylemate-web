@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { moreScenes, outdoorCandidate, sceneScore } from '../src/scenes.ts'
 import { localGoal, needsConfirmation } from '../src/styleIntent.ts'
 import { recommendFromWardrobe } from '../src/wardrobeRecommendations.ts'
 
@@ -24,13 +25,37 @@ test('只说出游活动也能搭配，额外限制不能丢失', () => {
 })
 
 test('上学和活动短句直接匹配，不忽略额外要求', () => {
-  for (const phrase of ['上学','明天去上课','参加毕业典礼','去看演唱会','参观美术馆']) {
-    const goal=localGoal(phrase,null)
+  for (const phrase of ['上学', '明天去上课', '参加毕业典礼', '去看演唱会', '参观美术馆']) {
+    const goal = localGoal(phrase, null)
     assert.ok(goal?.scene)
-    assert.equal(needsConfirmation(phrase,goal),false)
+    assert.equal(needsConfirmation(phrase, goal), false)
   }
-  assert.equal(needsConfirmation('上学不要裙子',localGoal('上学不要裙子',null)),true)
-  assert.equal(localGoal('随便乱写',null),null)
+  assert.equal(needsConfirmation('上学不要裙子', localGoal('上学不要裙子', null)), true)
+  assert.equal(localGoal('随便乱写', null), null)
+})
+
+test('常见活动与自然口语直接搭配，保留额外限制', () => {
+  for (const text of [
+    ...moreScenes,
+    '明天去爬山',
+    '周末和朋友吃饭',
+    '今天下午去健身房',
+    '登山',
+    '周末去爬山穿什么？',
+    '去打羽毛球',
+    '参加婚礼',
+  ]) {
+    const goal = localGoal(text, null)
+    assert.ok(goal?.scene, text)
+    assert.equal(needsConfirmation(text, goal), false, text)
+  }
+  for (const text of ['爬山不要裙子', '上班后去爬山', '不想去爬山']) {
+    assert.equal(needsConfirmation(text, localGoal(text, null)), true, text)
+  }
+  const shoe = { category: '鞋子', name: '运动鞋', style: '运动' }
+  const sandal = { ...shoe, name: '凉鞋', style: '休闲' }
+  assert.equal(outdoorCandidate(sandal, '爬山'), false)
+  assert.ok(sceneScore(shoe, '徒步') > sceneScore(sandal, '徒步'))
 })
 
 test('prompt constraints are never relaxed by local parsing', () => {

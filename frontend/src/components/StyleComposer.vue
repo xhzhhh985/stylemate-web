@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { moreScenes } from '../scenes'
 import SeasonPicker from './SeasonPicker.vue'
 import { ref, computed } from 'vue'
 import StyleIcon from './StyleIcon.vue'
@@ -25,6 +26,7 @@ const emit = defineEmits<{
   clearPhoto: []
   add: [g?: Garment]
 }>()
+const expandedScenes = ref(false)
 const scenes = ['日常通勤', '周末出游', '约会晚餐', '运动休闲']
 const chosen = computed(() => props.items.filter((g) => ids.value.includes(g.id)))
 const dialog = ref<HTMLDialogElement>()
@@ -67,6 +69,7 @@ function add(g?: Garment) {
   emit('add', g)
 }
 function shortcut(s: string) {
+  expandedScenes.value=false
   text.value = s
   emit('run')
 }
@@ -178,7 +181,7 @@ function confirmPhoto(action: 'try' | 'similar' | 'add') {
     </div>
     <div class="shortcuts">
       <button
-        v-for="s in scenes"
+        v-for="s in expandedScenes ? [...scenes,...moreScenes] : scenes"
         :key="s"
         class="chip"
         :class="{ on: text === s }"
@@ -187,6 +190,7 @@ function confirmPhoto(action: 'try' | 'similar' | 'add') {
       >
         {{ s }}
       </button>
+      <button type="button" class="chip" :aria-expanded="expandedScenes" @click="expandedScenes=!expandedScenes">{{expandedScenes?'收起场景 −':'更多场景 +'}}</button>
     </div>
     <small v-if="!uid" class="privacy-hint">游客可用 AI 搭配。云端会收到需求和候选标签，只有点击「AI 识别」才会发送所选商品图。</small>
     <small v-else class="privacy-hint"
