@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from app.ai_provider import provider_lifespan
 from app.inbox import router as inbox_router
 from app.moderation import router as moderation_router
 from app.auth import router as auth_router
@@ -14,6 +15,7 @@ from app.trials import router as trials_router
 
 app = FastAPI(
     title="StyleMate API",
+    lifespan=provider_lifespan,
     version="0.1.0",
 )
 app.include_router(auth_router)

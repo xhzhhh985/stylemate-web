@@ -1,5 +1,6 @@
-"""The only outbound gateway for styling. No SDK retries or paid alternatives."""
+"""Styling gateway. Retry only when connection setup times out before sending."""
 import asyncio
+from contextlib import asynccontextmanager
 import logging
 import os
 from uuid import uuid4
@@ -25,8 +26,50 @@ def mode():
     return value if value in KEYS and os.getenv(KEYS[value], "").strip() else "off"
 
 
+_clients: dict[asyncio.AbstractEventLoop, httpx.AsyncClient] = {}
+
+
+@asynccontextmanager
+async def provider_lifespan(app):
+    loop = asyncio.get_running_loop()
+    async with httpx.AsyncClient(limits=httpx.Limits(keepalive_expiry=30)) as client:
+        _clients[loop] = client
+        try:
+            yield
+        finally:
+            _clients.pop(loop, None)
+
+
+@asynccontextmanager
+async def _connection():
+    client = _clients.get(asyncio.get_running_loop())
+    if client is not None:
+        yield client
+    else:
+        # Standalone callers without the FastAPI lifespan own their client.
+        async with httpx.AsyncClient() as temporary:
+            yield temporary
+
+
+async def _post(url, payload, key, request_id, deadline):
+    # The caller bounds the operation, including both connection attempts.
+    async with _connection() as client:
+        for connect in (min(2.0, deadline / 3), deadline):
+            try:
+                return await client.post(
+                    url, json=payload, headers={"Authorization": "Bearer " + key},
+                    timeout=httpx.Timeout(deadline, connect=connect),
+                )
+            except httpx.ConnectTimeout:
+                if connect == deadline:
+                    raise
+                logging.getLogger(__name__).warning(
+                    "ai request=%s connect_timeout retrying_once", request_id
+                )
+
+
 async def ask(uid: int, instruction: str, content: str, schema: type[T], mock: dict,
-              image: str | None = None) -> tuple[str, T | None]:
+              image: str | None = None, *, deadline: float = 12) -> tuple[str, T | None]:
     provider = mode()
     if provider == "off":
         return "local", None
@@ -51,10 +94,9 @@ async def ask(uid: int, instruction: str, content: str, schema: type[T], mock: d
         else:
             payload["thinking"] = {"type": "disabled"}
         key = os.environ[KEYS[provider]].strip()
-        async with httpx.AsyncClient(timeout=12) as client:
-            response = await asyncio.wait_for(client.post(
-                url, json=payload, headers={"Authorization": "Bearer " + key}
-            ), timeout=12)
+        response = await asyncio.wait_for(
+            _post(url, payload, key, request_id, deadline), timeout=deadline
+        )
         status = str(response.status_code)
         if response.status_code == 429:
             return "limited", None
@@ -62,7 +104,12 @@ async def ask(uid: int, instruction: str, content: str, schema: type[T], mock: d
         output = response.json()["choices"][0]["message"]["content"]
         return provider, schema.model_validate_json(output)
     except (httpx.HTTPError, asyncio.TimeoutError, ValidationError, ValueError,
-            TypeError, KeyError, IndexError):
+            TypeError, KeyError, IndexError) as exc:
+        logging.getLogger(__name__).warning(
+            "ai request=%s provider=%s task=%s status=%s failure=%s elapsed_ms=%d",
+            request_id, provider, schema.__name__, status, type(exc).__name__,
+            (time.monotonic() - started) * 1000,
+        )
         return "fallback", None
     finally:
         logging.getLogger(__name__).info("request=%s elapsed_ms=%d status=%s",

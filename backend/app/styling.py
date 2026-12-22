@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from starlette.concurrency import run_in_threadpool
 from PIL import Image, ImageOps
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.ai_provider import ask, mode
 from app.images import decode_image
@@ -116,6 +116,17 @@ class Intent(BaseModel):
     scene: str | None = Field(default=None, min_length=1, max_length=24)
 
 
+class ParsedIntent(Intent):
+    """Keep usable fields if the provider offers multiple suggestions for one slot."""
+
+    @field_validator("category", "color", "season", "style", "scene", mode="before")
+    @classmethod
+    def normalize_optional_field(cls, value):
+        if isinstance(value, list):
+            return value[0] if len(value) == 1 else None
+        return value or None
+
+
 @router.post("/intent")
 async def interpret(body: Prompt, user: Owner):
     return await parse_prompt(body, user.id)
@@ -130,7 +141,8 @@ async def parse_prompt(body: Prompt, uid: int):
     source, parsed = await ask(uid, "这是穿搭助手，用户可以只说活动安排。出去玩、出游对应旅行，逛街、散步对应日常，聚餐对应聚会。仅有场景也有效。无关、矛盾、无法满足或问候返回valid=false，"
         "否则valid=true，仅填明确条件，不推测未提及的颜色季节。可选字段：category上衣/下装/连衣裙/外套/鞋子/配饰，"
         "color黑/白/绿/红/棕/灰/蓝/米/卡其/藏青/粉/紫/黄/橙/酒红/驼/军绿/浅蓝/深灰，season春/夏/秋/冬/四季，style休闲/通勤/运动/简约/复古/甜美/正式，"
-        "scene为实际活动的简短中文名称，不限于固定列表，保留上学、参加婚礼等具体场景，最多24字。未知字段省略。", body.text, Intent, {"valid": True})
+        "scene为实际活动的简短中文名称，不限于固定列表，保留上学、参加婚礼等具体场景，最多24字。每个可选字段只能是单个字符串，禁止数组。未明确要求的品类、风格、颜色、季节一律省略。"
+        '例如去看画展返回{"valid":true,"scene":"看画展"}。', body.text, ParsedIntent, {"valid": True}, deadline=4)
     return dict(source=source, intent=parsed)
 
 

@@ -13,6 +13,14 @@ class Result(BaseModel):
 
 
 class ProviderTest(unittest.IsolatedAsyncioTestCase):
+    async def test_client_reuse_and_cleanup(self):
+        async with ai.provider_lifespan(None):
+            async with ai._connection() as first:
+                self.assertFalse(first.is_closed)
+            async with ai._connection() as second:
+                self.assertIs(first, second)
+        self.assertTrue(first.is_closed)
+
     async def test_modes(self):
         args = (42, "system", "data", Result, {"name": "sample"})
         with patch.dict(os.environ, AI_MODE="zhipu", AI_API_KEY=""), patch.object(
@@ -56,4 +64,24 @@ class ProviderTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(body["messages"][1]["content"][1]["image_url"]["url"], "data:img")
             post.return_value = ai.httpx.Response(429)
             self.assertEqual(await ai.ask(*args), ("limited", None))
+            self.assertEqual(post.call_count, 2)
+
+    async def test_only_retry_before_request_was_sent(self):
+        args = (42, "system", "data", Result, {})
+        success = ai.httpx.Response(
+            200, json={"choices": [{"message": {"content": '{"name":"ok"}'}}]},
+            request=ai.httpx.Request("POST", ai.QWEN_URL))
+        with patch.dict(os.environ, AI_MODE="qwen", DASHSCOPE_API_KEY="test-key"), patch.object(
+                ai.httpx.AsyncClient, "post", new_callable=AsyncMock) as post:
+            post.side_effect = [ai.httpx.ConnectTimeout("connect"), success]
+            self.assertEqual((await ai.ask(*args, deadline=4))[0], "qwen")
+            self.assertEqual(post.call_count, 2)
+            for failure in [ai.httpx.ReadTimeout, ai.httpx.WriteTimeout]:
+                post.reset_mock()
+                post.side_effect = failure("in flight")
+                self.assertEqual(await ai.ask(*args), ("fallback", None))
+                self.assertEqual(post.call_count, 1)
+            post.reset_mock()
+            post.side_effect = ai.httpx.ConnectTimeout("offline")
+            self.assertEqual(await ai.ask(*args), ("fallback", None))
             self.assertEqual(post.call_count, 2)

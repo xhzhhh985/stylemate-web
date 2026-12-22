@@ -118,3 +118,12 @@ class StylingTest(ApiFixture):
         text = advice_for(Choice(index=0,reason="季节协调",advice="春夏都可以穿"),tags,Intent(valid=True))
         self.assertIn("春", text)
         self.assertNotIn("夏", text)
+
+    def test_cloud_activity_survives_ambiguous_attributes(self):
+        from app.styling import ParsedIntent
+        result = ParsedIntent.model_validate(dict(valid=True, scene="看画展",
+            category=["上衣", "下装", "鞋子"], style=["休闲", "简约"], season=["春"]))
+        self.assertEqual(result.scene, "看画展")
+        self.assertIsNone(result.category)
+        self.assertIsNone(result.style)
+        self.assertEqual(result.season, "春")
