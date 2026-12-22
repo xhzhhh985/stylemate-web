@@ -23,6 +23,16 @@ test('只说出游活动也能搭配，额外限制不能丢失', () => {
   assert.equal(localGoal('你好', null), null)
 })
 
+test('上学和活动短句直接匹配，不忽略额外要求', () => {
+  for (const phrase of ['上学','明天去上课','参加毕业典礼','去看演唱会','参观美术馆']) {
+    const goal=localGoal(phrase,null)
+    assert.ok(goal?.scene)
+    assert.equal(needsConfirmation(phrase,goal),false)
+  }
+  assert.equal(needsConfirmation('上学不要裙子',localGoal('上学不要裙子',null)),true)
+  assert.equal(localGoal('随便乱写',null),null)
+})
+
 test('prompt constraints are never relaxed by local parsing', () => {
   assert.equal(localGoal('你好', null), null)
   const target = localGoal('秋季绿色外套通勤', { category: '外套', season: '秋', color: '绿' })

@@ -532,7 +532,9 @@ const generatedOutfits = computed<Outfit[]>(() => {
   if (!target || !confirmed.value) return []
   const anchorId = trial.value ? 0 : mode.value === 'item' ? selectedItem.value?.id : undefined
   const preference = (g:Garment)=>prefs.value.styles.includes(g.style)
-  const score = (look:{garments:Garment[]})=>look.garments.filter(preference).length/look.garments.length
+  const school = /上学|上课|自习|校园|图书馆/.test(target.scene || '')
+  const score = (look:{garments:Garment[]})=>look.garments.reduce((sum,g)=>sum + Number(preference(g)) +
+    (school && ['休闲','简约','运动'].includes(g.style) ? 0.6 : 0),0)/look.garments.length
   const looks = findLooks(target, 60).sort((a,b)=>score(b)-score(a))
   return looks.map((look, index) => {
     const anchor = look.garments.find(item => item.id === anchorId) ?? look.garments.find(item =>
@@ -698,6 +700,7 @@ async function saveDisplayName() {
 const confirmed = ref<Goal>()
 const proposal = ref<Goal>()
 const matching = ref(false)
+const pendingRank = '已按衣橱搭配 · AI 正在优化…'
 const rankLabel = ref('本地规则')
 const sorted = ref<Outfit[]>([])
 
@@ -771,15 +774,17 @@ async function runMatch(accepted?: Goal, paging=false) {
           goal = {name:text, color:goal?.color || parsed.color || '', category:goal?.category || parsed.category || '',
             season:goal?.season || parsed.season || '', style:goal?.style || parsed.style,scene:goal?.scene || parsed.scene}
         } else if (parsed?.valid === false) goal = null
-        if (goal && describeGoal(goal)) {
+        if (goal && describeGoal(goal) && needsConfirmation(text,goal)) {
           proposal.value = goal
           matchError.value = '请核对识别出的条件。未列出的要求不会参与筛选。'
           return
         }
-        matchError.value = !data || ['limited','fallback','local'].includes(data.source)
-          ? '暂时无法用 AI 理解这句话。可以重试，或选择“周末出游”等快捷场景。'
-          : '没看懂这次的穿搭需求。试试“出去玩”“夏天上班”或“绿色外套”。'
-        return
+        if (!goal || !describeGoal(goal)) {
+          matchError.value = !data || ['limited','fallback','local'].includes(data.source)
+            ? '暂时无法用 AI 理解这句话。可以重试，或选择“周末出游”等快捷场景。'
+            : '没看懂这次的穿搭需求。试试“出去玩”“夏天上班”或“绿色外套”。'
+          return
+        }
       }
     }
     if (!goal) { matchError.value = '请输入穿搭需求，或选一件衣物开始。'; return }
@@ -787,28 +792,39 @@ async function runMatch(accepted?: Goal, paging=false) {
     const candidates = remaining.value.slice(0,8)
     if (!candidates.length) { matchError.value = skipped.value.length?'暂时没有其他完整搭配，可以恢复已排除的衣物。':explainGap(goal); return }
     sorted.value = candidates.slice(0,3)
-    {
-      const garments = uid ? undefined : Object.fromEntries(
-        candidates.flatMap(look => look.garments.filter(g => g.id !== 0).map(
-          ({ id, category, color, season, style }) => [id, { category, color, season, style }],
-        )),
-      )
-      const data = await wardrobeRequest<{source:string;picks:{index:number;reason:string}[]}>(uid,uid ? 'ai/rank' : 'ai/guest/rank','POST',{
-        garments,
-        product:trial.value ? {category:photoCategory.value,color:photoColor.value,season:photoSeason.value,style:photoStyle.value} : undefined,
-        looks:candidates.map(o=>o.garments.map(g=>g.id)), required:selectedMatchIds.value,
-        target:{valid:true,category:goal.category||undefined,color:goal.color||undefined,season:goal.season||undefined,
-          style:goal.style,scene:goal.scene},
-      }).catch(()=>undefined)
-      if (ticket !== generation) return
-      if (data?.picks.length) {
-        rankLabel.value = data.source==='mock'?'模拟排序 · 非真实 AI':data?.source==='qwen'?'通义千问排序':'AI 排序'
-        sorted.value = data.picks.map(p=>({...candidates[p.index]!,description:p.reason}))
-      } else if (data?.source !== 'local') rankLabel.value = 'AI 暂不可用 · 本地规则'
-    }
     seen.value.push(...sorted.value.map(signature))
     resultVisible.value = true
+    rankLabel.value = pendingRank
+    void rankBatch(ticket, uid, goal, candidates)
   } finally { if (generation === ticket) matching.value = false }
+}
+
+function keepBatch(){
+  if (rankLabel.value === pendingRank) {
+    generation++
+    rankLabel.value='本地规则'
+  }
+}
+
+async function rankBatch(ticket:number, uid:number|undefined, goal:Goal, candidates:Outfit[]) {
+  const garments = uid ? undefined : Object.fromEntries(
+    candidates.flatMap(look => look.garments.filter(g => g.id !== 0).map(
+      ({ id, category, color, season, style }) => [id, { category, color, season, style }],
+    )),
+  )
+  const data = await wardrobeRequest<{source:string;picks:{index:number;reason:string}[]}>(uid,uid ? 'ai/rank' : 'ai/guest/rank','POST',{
+    garments,
+    product:trial.value ? {category:photoCategory.value,color:photoColor.value,season:photoSeason.value,style:photoStyle.value} : undefined,
+    looks:candidates.map(o=>o.garments.map(g=>g.id)), required:selectedMatchIds.value,
+    target:{valid:true,category:goal.category||undefined,color:goal.color||undefined,season:goal.season||undefined,
+      style:goal.style,scene:goal.scene},
+  }).catch(()=>undefined)
+  if (ticket !== generation) return
+  if (data?.picks.length) {
+    rankLabel.value = data.source==='mock'?'模拟排序 · 非真实 AI':data?.source==='qwen'?'通义千问排序':'AI 排序'
+    sorted.value = data.picks.map(p=>({...candidates[p.index]!,description:p.reason}))
+    seen.value = [...new Set([...seen.value,...sorted.value.map(signature)])]
+  } else rankLabel.value = data?.source === 'local' ? '本地规则' : 'AI 暂不可用 · 本地规则'
 }
 function keepGoal(){
   proposal.value = undefined
@@ -1091,7 +1107,7 @@ function chooseWardrobePhoto(event: Event) {
               </template>
               <button v-if="!items.length" class="primary-button" @click="showAdd=true">录入第一件衣物</button>
             </div>
-            <div v-if="resultVisible" class="results">
+            <div v-if="resultVisible" class="results" @click.capture="keepBatch">
               <div class="edit-heading"><h2><StyleIcon name="star"/>为你找到 {{sorted.length}} 套搭配</h2>
                 <span>{{ confirmed && describeGoal(confirmed) ? describeGoal(confirmed) + ' · ' : '' }}{{rankLabel}}</span>
                 <button v-if="remaining.length" class="outline-button" @click="refreshBatch()">换一批 ↻</button>
