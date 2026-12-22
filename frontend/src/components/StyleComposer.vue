@@ -190,6 +190,8 @@ function confirmPhoto(action: 'try' | 'similar' | 'add') {
       >
         {{ s }}
       </button>
+      <button v-if="!expandedScenes" type="button" class="chip school" :class="{ on: text === '上学' }"
+        :disabled="busy" @click="shortcut('上学')">上学</button>
       <button type="button" class="chip" :aria-expanded="expandedScenes" @click="expandedScenes=!expandedScenes">{{expandedScenes?'收起场景 −':'更多场景 +'}}</button>
     </div>
     <small v-if="!uid" class="privacy-hint">游客可用 AI 搭配。云端会收到需求和候选标签，只有点击「AI 识别」才会发送所选商品图。</small>
@@ -584,5 +586,18 @@ dialog {
     padding: 4px 6px;
     font-size: 12px;
   }
+}
+.school { display: none; }
+@media (max-width: 700px) {
+  .shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .chip { min-height: 40px; padding: 4px; font-size: 13px; }
+  .school { display: flex; }
+  .actions button, .sheet-foot button { min-height: 44px; }
+  .sheet button[aria-label="关闭"] { min-width: 44px; }
+  dialog { overscroll-behavior: contain; }
+}
+@media (max-width: 480px) {
+  dialog { width: 100%; max-width: none; max-height: 94dvh; margin: auto 0 0; border-width: 2px 0 0; box-shadow: none; }
+  .sheet-foot { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 }
 </style>

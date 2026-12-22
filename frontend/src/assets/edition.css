@@ -441,9 +441,20 @@ body:has(dialog[open]) {
   .masthead {
     font-size: 26px;
   }
+  html { scroll-padding-block: 68px calc(72px + env(safe-area-inset-bottom)); }
+  .app-shell .top-actions button,
+  .app-shell .shelf-tabs button,
+  .app-shell .page-heading button,
+  .app-shell .browse-tabs button,
+  .app-shell .compare-back { min-height: 42px; }
+  .app-shell .top-actions .avatar { min-width: 42px; }
+  .app-shell .plaza-heading { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .app-shell .browse-search { min-height: 44px; }
+  .app-shell .browse-search input,
+  .app-shell .modal :is(input,textarea,select) { font-size: 16px; }
   .app-shell .content {
-    padding-top: 24px;
-    padding-bottom: 90px;
+    padding-top: 20px;
+    padding-bottom: calc(90px + env(safe-area-inset-bottom));
   }
   .daily {
     display: block;

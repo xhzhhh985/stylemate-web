@@ -16,6 +16,11 @@ const root = ref<HTMLElement>()
 const list = ref<HTMLElement>()
 const columns = ref(6)
 const filters = reactive(initialFilters())
+const showFilters = ref(false)
+const applied = computed(() => [
+  filters.season && (filters.season === '四季' ? '四季' : filters.season + '季'),
+  filters.color, filters.style, filters.oldest && '最早添加',
+].filter(Boolean))
 const limit = ref(batchSize)
 const expanded = ref(false)
 const filtered = computed(() => !!(filters.query.trim() || filters.season || filters.color || filters.style))
@@ -78,8 +83,11 @@ defineExpose({ focus: () => {
           <button v-for="kind in ['', ...categories]" :key="kind" type="button"
             :aria-pressed="filters.category === kind" @click="browse(kind)">{{ kind || '全部' }}</button>
         </div>
-        <div class="facets">
+        <div class="facets" :class="{ expanded: showFilters }">
           <input v-model="filters.query" type="search" placeholder="搜索衣物，如秋季黑色外套" aria-label="搜索衣物" @keydown.enter.prevent />
+          <button class="toggle" type="button" :aria-expanded="showFilters" @click="showFilters = !showFilters">
+            {{ showFilters ? '收起 −' : '筛选 +' }}
+          </button>
           <select v-for="o in options" :key="o.key" v-model="filters[o.key]" :aria-label="o.label">
             <option value="">{{ o.label }}</option>
             <option v-for="v in o.values" :key="v" :value="v">{{ v }}</option>
@@ -87,6 +95,7 @@ defineExpose({ focus: () => {
           <select v-model="filters.oldest" aria-label="衣物排序">
             <option :value="false">最近添加</option><option :value="true">最早添加</option>
           </select>
+          <span v-if="applied.length" class="summary">{{ applied.join(' · ') }}</span>
           <button v-if="filtered || filters.oldest" type="button" class="clear" @click="reset">重置</button>
         </div>
       </div>
@@ -165,13 +174,28 @@ defineExpose({ focus: () => {
 .picker .tile { font-size: 13px; }
 .tile[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .photo b { position: absolute; right: 5px; top: 5px; width: 22px; text-align: center; background: var(--accent); color: white; }
+.toggle,.summary { display: none; }
 @container (max-width: 600px) {
-  .facets input { flex-basis: 100%; }
-  .facets select { flex: 1; padding: 0 2px; font-size: 12px; }
-  .kinds { gap: 4px; }
-  .kinds button { padding: 0 6px; height: 32px; font-size: 12px; }
+  .closet-tools { gap: 8px; padding-bottom: 10px; }
+  .facets { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .facets input { width: 100%; grid-column: span 3; font-size: 16px; height: 44px; }
+  .facets select { grid-column: span 2; max-width: none; font-size: 16px; height: 44px; }
+  .facets:not(.expanded) select, .expanded .summary { display: none; }
+  .toggle { display: block; border: 1px solid; font-size: 13px; min-height: 44px; }
+  .toggle[aria-expanded=true] { background: var(--ink); color: var(--panel); }
+  .summary { display: block; grid-column: span 3; font-size: 13px; overflow-wrap: anywhere; }
+  .clear { grid-column: 4; }
+  .kinds { flex-wrap: nowrap; width: 100%; overflow: auto; gap: 4px; }
+  .kinds button { flex: 1 0 auto; padding: 0 5px; height: 40px; font-size: 13px; }
+  .clear,.shelf-heading button,.actions button,.more { min-height: 40px; min-width: 40px; }
+  .shelf-heading { flex-wrap: wrap; }
   .pieces { gap: 10px 8px; }
-  .shelf-heading { margin: 20px 0 10px; }
+  .shelf-heading { margin: 10px 0 6px; }
   .shelf-heading strong { font-size: 16px; }
+}
+@container (max-width: 330px) {
+  .kinds { gap: 3px; }
+  .kinds button { padding: 0 3px; font-size: 12px; }
+  .facets input { text-overflow: ellipsis; }
 }
 </style>

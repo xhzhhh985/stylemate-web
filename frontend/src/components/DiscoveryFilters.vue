@@ -13,10 +13,10 @@ const active = computed(() => options.map(o => filters.value[o.key]).filter(Bool
 </script>
 <template>
   <div class="discover">
-    <div class="channel-row">
+    <div class="channel-row" :class="{ expanded: more }">
       <button v-for="name in ['','通勤','休闲','运动','简约','复古']" :key="name" type="button"
         :aria-pressed="filters.style === name" @click="filters.style = name">{{ name || '全部' }}</button>
-      <button type="button" :aria-expanded="more" @click="more = !more">更多{{ more ? ' −' : ' +' }}</button>
+      <button type="button" :aria-expanded="more" @click="more = !more">{{ !more && filters.sort === 'likes' ? '最热' : '更多' }}{{ more ? ' −' : ' +' }}</button>
       <select v-model="filters.sort" aria-label="排序"><option value="latest">最新发布</option><option value="likes">最多点赞</option></select>
     </div>
     <div v-if="more || active.length" class="refine">
@@ -40,4 +40,15 @@ select { background: var(--panel); border: 1px solid var(--ink); padding: 5px; f
 .refine { border-top: 1px dashed var(--faint); }
 .refine select { margin-left: 5px; }
 @media(max-width:560px) { .channel-row, .refine { font-size: 12px; gap: 7px 12px; } }
+@media (max-width: 560px) {
+  .discover { margin: 10px 0 14px; }
+  .channel-row { padding: 2px 0; gap: 4px; justify-content: space-between; }
+  .channel-row button { flex: 1 0 auto; min-height: 42px; font-size: 13px; }
+  .channel-row:not(.expanded) select { display: none; }
+  .channel-row select { width: 100%; margin: 4px 0; }
+  select { min-height: 42px; font-size: 16px; }
+  .refine { display: grid; grid-template-columns: 1fr 1fr; }
+  .refine label { display: grid; grid-template-columns: auto 1fr; align-items: center; }
+  .refine span { grid-column: 1 / -1; }
+}
 </style>

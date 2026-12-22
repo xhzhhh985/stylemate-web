@@ -200,7 +200,7 @@ function remove(post: Outfit) {
       :viewer="user?.id" @login="emit('login')" />
     <span v-if="!loading && !loadError">{{ total }} 套匹配穿搭</span>
   </template>
-  <div v-else class="page-heading">
+  <div v-else class="page-heading plaza-heading">
     <div><h1>穿搭广场<span class="heading-spark">✳</span></h1></div>
     <button class="outline-button" type="button" @click="emit('create')">＋ 发布穿搭</button>
   </div>
