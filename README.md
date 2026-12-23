@@ -2,7 +2,7 @@
 
 StyleMate 是一个以个人数字衣橱为基础的 Web 穿搭助手。
 
-当前开发版为 `v0.2.0-alpha.44`，使用 Vue 3、TypeScript、FastAPI 和 SQLAlchemy。支持私人衣橱、规则搭配、社区发布、互动和内容管理。
+当前开发版为 `v0.2.0-alpha.45`，使用 Vue 3、TypeScript、FastAPI 和 SQLAlchemy。支持私人衣橱、规则搭配、社区发布、互动和内容管理。
 
 生产版启动、数据备份与恢复演练见[部署准备说明](DEPLOYMENT.md)。
 

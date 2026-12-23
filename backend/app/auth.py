@@ -44,8 +44,8 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=30)
+    password: str = Field(max_length=128)
 
 
 class NicknameRequest(BaseModel):

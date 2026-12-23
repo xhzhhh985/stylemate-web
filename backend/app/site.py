@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from fastapi import Depends, HTTPException
+from starlette.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -27,6 +28,11 @@ def ready(db=Depends(get_db)):
 @app.middleware("http")
 async def headers(request, call_next):
     response = await call_next(request)
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+        "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    )
+    response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
     path = request.url.path
@@ -39,4 +45,5 @@ async def headers(request, call_next):
     return response
 
 
-app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")
+static = StaticFiles(directory=dist, html=True)
+app.mount("/", GZipMiddleware(static, minimum_size=1024, compresslevel=5), name="frontend")

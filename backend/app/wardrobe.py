@@ -11,7 +11,7 @@ from app.community import (
     GarmentFields, GarmentInput, OutfitFields, OutfitInput, PublicOutfit, save_public_copy,
 )
 from app.database import get_db
-from app.images import decode_image
+from app.images import decode_image, validate_upload
 from app.models import TrialDraft, TrialItem, TrialProduct, CommunityOutfit, Garment, Outfit, OutfitItem, OutfitPhoto, PrivatePhoto, User, UserProfile
 
 router = APIRouter(prefix="/api/v1", tags=["wardrobe"])
@@ -61,7 +61,7 @@ def set_photo(row: PrivatePhoto, data: str | None):
     if data and data == photo_url(row):
         return
     if data:
-        decode_image(data)
+        validate_upload(data)
     row.photo = data or None
     row.photo_key = uuid4().hex if data else None
 

@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.community import GarmentFields
-from app.images import decode_image
+from app.images import decode_image, validate_upload
 from app.models import Garment, Outfit, TrialDraft, TrialItem, TrialOperation, TrialProduct
 from app.wardrobe import DB, Owner, garment_details, owned, set_photo, snapshot
 
@@ -105,7 +105,7 @@ def fill(db, user, product, row, body):
 def create(body: New, db: DB, user: Owner):
     if not body.product.imageUrl:
         raise HTTPException(422, "缺少商品图片")
-    decode_image(body.product.imageUrl)
+    validate_upload(body.product.imageUrl)
     fields = garment_details(body.product)
     product = db.scalar(select(TrialProduct).where(
         TrialProduct.user_id == user.id, TrialProduct.token == body.token))

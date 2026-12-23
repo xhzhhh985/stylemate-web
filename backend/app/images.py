@@ -1,3 +1,4 @@
+from io import BytesIO
 import base64
 import binascii
 import os
@@ -5,6 +6,7 @@ import re
 from pathlib import Path
 from uuid import uuid4
 
+from PIL import Image
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
@@ -19,6 +21,8 @@ image_url_prefix = "/api/v1/community/images/"
 
 
 def decode_image(data_url: str) -> tuple[str, bytes]:
+    if len(data_url) > 4 * ((max_image_bytes + 2) // 3) + 32:
+        raise HTTPException(422, "图片超过 1 MB")
     match = image_pattern.fullmatch(data_url)
     if not match:
         raise HTTPException(status_code=422, detail="只支持 PNG、JPEG、WebP 或 GIF 图片")
@@ -38,10 +42,22 @@ def decode_image(data_url: str) -> tuple[str, bytes]:
     return mime, data
 
 
+def validate_upload(data_url: str) -> tuple[str, bytes]:
+    mime, data = decode_image(data_url)
+    try:
+        with Image.open(BytesIO(data), formats=[mime.upper()]) as image:
+            if image.width * image.height > 16_000_000:
+                raise ValueError
+            image.load()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise HTTPException(422, "图片损坏或超过 1600 万像素，请换图") from None
+    return mime, data
+
+
 def store_image(data_url: str | None, created_files: list[Path]) -> str | None:
     if not data_url:
         return None
-    mime, data = decode_image(data_url)
+    mime, data = validate_upload(data_url)
     upload_dir.mkdir(parents=True, exist_ok=True)
     name = f"{uuid4().hex}.{extensions[mime]}"
     path = upload_dir / name

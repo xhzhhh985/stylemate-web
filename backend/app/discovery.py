@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Cookie, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import JSON, and_, exists, func, or_, select, type_coerce
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, contains_eager
 
 from app.auth import cookie_name, current_user
 from app.community import PublicOutfit, public_outfit
@@ -71,20 +71,28 @@ def feed(
             *(field.icontains(term, autoescape=True) for field in fields),
             garment_matches(db, term, "name", "category", "color", "style", "season"),
         ))
-    query = select(Post).join(UserProfile, UserProfile.user_id == Post.user_id).where(*filters)
+    query = select(Post).join(Post.user).join(User.profile).where(*filters)
     total = db.scalar(select(func.count()).select_from(query.with_only_columns(Post.id).subquery()))
-    counts = (select(PostReaction.post_id, func.count().label("n"))
-              .where(PostReaction.kind == "like").group_by(PostReaction.post_id).subquery())
-    likes = func.coalesce(counts.c.n, 0)
-    query = query.outerjoin(counts, counts.c.post_id == Post.id).add_columns(likes)
+    # Reuse the author join and avoid pulling any credentials into the feed.
+    query = query.options(
+        contains_eager(Post.user).load_only(User.id)
+        .contains_eager(User.profile).load_only(UserProfile.nickname, UserProfile.avatar_url)
+    )
     if sort == "likes":
-        query = query.order_by(likes.desc())
+        counts = (select(PostReaction.post_id, func.count().label("n"))
+                  .where(PostReaction.kind == "like").group_by(PostReaction.post_id).subquery())
+        likes = func.coalesce(counts.c.n, 0)
+        query = query.outerjoin(counts, counts.c.post_id == Post.id).order_by(likes.desc())
         if before is not None:
             query = query.where(or_(likes < beforeLikes, and_(likes == beforeLikes, Post.id < before)))
-    elif before is not None:
-        query = query.where(Post.id < before)
-    rows = db.execute(query.options(selectinload(Post.user).selectinload(User.profile))
-                      .order_by(Post.id.desc()).limit(limit + 1)).all()
+    else:
+        # The reactions primary key starts with post_id. Only count the visible page.
+        likes = select(func.count()).where(
+            PostReaction.post_id == Post.id, PostReaction.kind == "like"
+        ).correlate(Post).scalar_subquery()
+        if before is not None:
+            query = query.where(Post.id < before)
+    rows = db.execute(query.add_columns(likes).order_by(Post.id.desc()).limit(limit + 1)).all()
     items = []
     for row, count in rows[:limit]:
         post = public_outfit(row)
