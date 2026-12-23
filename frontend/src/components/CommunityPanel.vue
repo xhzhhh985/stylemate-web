@@ -57,9 +57,13 @@ const loadError = ref('')
 const local = computed(() => !authorId.value && (tab.value === 'mine' || tab.value === 'posts'))
 const following = computed(() => !authorId.value && tab.value === 'following')
 const locked = computed(() => !props.user && !authorId.value && ['posts', 'favorites', 'following'].includes(tab.value))
-const demos = computed(() => props.user ? [] : props.community.filter(p => p.demo))
+const showInspiration = ref(true)
+const examples = computed(() => {
+  if (tab.value !== 'community' || authorId.value || loading.value || hasMore.value) return []
+  return filterLocal(props.community.filter(post => post.demo), search.value.replace(/^#/, ''), filters.value)
+})
 const tabs = computed(() => [
-  { id: 'community', title: '社区穿搭', count: (props.first?.total ?? 0) + demos.value.length, empty: '还没有公开穿搭。' },
+  { id: 'community', title: '社区穿搭', count: props.first?.total || undefined, empty: '还没有公开穿搭。' },
   { id: 'following', title: '关注动态', count: undefined, empty: '这里还没有动态，关注作者后就能看到他们的公开穿搭。' },
   { id: 'mine', title: '我的穿搭', count: props.mine.length, empty: '先在衣橱中保存一套穿搭。' },
   { id: 'posts', title: '我的发布', count: props.posts.length, empty: '发布后，穿搭就会显示在这里。' },
@@ -71,8 +75,7 @@ const visible = computed(() => {
   if (local.value) return filterLocal(tab.value === 'mine' ? props.mine : props.posts, search.value, filters.value)
   const feed = tab.value === 'favorites' && !authorId.value
     ? rows.value.filter(p => props.favorites.includes(p.serverId!)) : rows.value
-  if (authorId.value || hasMore.value || loading.value || !demos.value.length) return feed
-  return feed.concat(filterLocal(demos.value, search.value, filters.value))
+  return feed
 })
 const saved = (post: Outfit) => props.mine.some(o => o.serverId === post.serverId)
 const active = (post: Outfit, kind: 'like' | 'favorite') =>
@@ -131,6 +134,7 @@ onBeforeUnmount(() => request?.abort())
 function byTag(value: string) {
   detail.value = undefined
   switchTab('community')
+  showInspiration.value = true
   search.value = value
   void nextTick(() => window.scrollTo(0, 0))
 }
@@ -219,7 +223,7 @@ function remove(post: Outfit) {
   <div v-if="locked" class="empty-state"><h3>登录后查看{{ current.title }}</h3><button class="outline-button" @click="emit('login')">登录 / 注册</button></div>
   <div v-else-if="visible.length" class="waterfall">
     <LookCard v-for="post in visible" :key="post.id" :post="post" :personal="tab === 'mine' && !authorId"
-      :avatar="post.authorAvatarUrl || (!post.ownerId ? user?.avatarUrl : null)" @open="open(post)" @author="visit(post.ownerId)">
+      :avatar="post.authorAvatarUrl || (post.demo || post.ownerId ? null : user?.avatarUrl)" @open="open(post)" @author="visit(post.ownerId)">
       <template #reactions>
         <PostReactions v-if="post.ownerId && !post.withdrawn && (tab !== 'posts' || authorId)"
           :liked="active(post,'like')" :favorite="active(post,'favorite')" :count="post.likes ?? 0"
@@ -234,7 +238,7 @@ function remove(post: Outfit) {
       </div>
     </LookCard>
   </div>
-  <div v-else-if="!loading && !loadError" class="empty-state">
+  <div v-else-if="!loading && !loadError && !examples.length" class="empty-state">
     <h3>{{ hasFilters ? '没有找到匹配的穿搭' : authorId ? '这位作者还没有公开穿搭。' : current.empty }}</h3>
     <button v-if="following && !hasFilters"
       class="text-button" @click="switchTab('community')">发现穿搭 →</button>
@@ -244,6 +248,16 @@ function remove(post: Outfit) {
     <span v-if="loading">加载中…</span>
     <button v-else-if="loadError || hasMore" class="text-button" @click="load">{{ loadError || '加载更多' }}</button>
   </div>
+  <section v-if="examples.length" class="inspiration">
+    <button type="button" class="inspiration-head" :aria-expanded="showInspiration"
+      @click="showInspiration = !showInspiration">
+      <strong>穿搭灵感</strong><span>{{ examples.length }} 套示例</span>
+      <span>{{ showInspiration ? '收起 −' : '展开 +' }}</span>
+    </button>
+    <div v-if="showInspiration" class="waterfall">
+      <LookCard v-for="post in examples" :key="post.id" :post="post" :personal="false" @open="open(post)" />
+    </div>
+  </section>
   <LookDetail v-if="detail && !paused" :post="detail" @close="detail = undefined" @author="visit(detail.ownerId)"
     @tag="byTag" @compare="emit('cache', [detail]); emit('open', detail)">
     <template #follow>
@@ -268,6 +282,12 @@ function remove(post: Outfit) {
 </template>
 
 <style scoped>
+.inspiration { margin-top: 14px; }
+.inspiration-head { display: flex; gap: 10px; width: 100%; align-items: center; min-height: 44px; text-align: left; }
+.inspiration-head strong { border-left: 4px solid var(--accent); padding-left: 10px; font-size: 19px; line-height: 1.1; }
+.inspiration-head span { font-size: 13px; color: var(--muted); }
+.inspiration-head span:last-child { margin-left: auto; color: var(--ink); }
+.inspiration .waterfall { margin-top: 8px; }
 .remake { width: 100%; margin-top: 16px; }
 .waterfall {
   display: grid;

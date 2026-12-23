@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import type { Outfit } from '../outfitTypes'
+import LookSpread from './LookSpread.vue'
 import LookCover from './LookCover.vue'
 defineProps<{ post: Outfit; personal: boolean; avatar?: string | null }>()
 defineEmits<{ open: []; author: [] }>()
@@ -19,11 +20,15 @@ onUnmounted(() => observer.disconnect())
 <template>
   <article ref="card" class="look-card" :style="{gridRowEnd: 'span ' + span}">
     <button type="button" class="post-open" :aria-label="(personal ? '编辑穿搭：' : '查看穿搭：') + post.title" @click="$emit('open')">
-      <LookCover :post="post" />
+      <div v-if="post.demo" class="sample-cover" :style="{ background: post.garments[0]?.surface }">
+        <LookSpread :look="post" />
+      </div>
+      <LookCover v-else :post="post" />
       <span v-if="post.gallery?.length" class="photo-count">▧ {{ post.gallery.length + 1 }}</span>
       <h2>{{ post.title }}</h2>
     </button>
-    <div class="byline">
+    <div v-if="post.demo" class="sample-meta">{{ post.season }}季 · {{ post.scene }}<template v-if="post.scene !== post.style"> · {{ post.style }}</template></div>
+    <div v-else class="byline">
       <button type="button" class="creator" :disabled="!post.ownerId" @click="$emit('author')">
         <span class="author-avatar"><img v-if="avatar" :src="avatar" loading="lazy" alt="" /><span v-else>{{ post.author[0] }}</span></span>
         <span>{{ post.author }}</span>
@@ -35,7 +40,10 @@ onUnmounted(() => observer.disconnect())
   </article>
 </template>
 <style scoped>
-.post-open { position: relative; }
+.post-open { position: relative; width: 100%; }
+.sample-cover { aspect-ratio: 1; padding: 5%; }
+.look-card:nth-child(3n+2) .sample-cover { aspect-ratio: 4/5; }
+.sample-meta { margin: 0 10px 10px; color: var(--muted); font-size: 12px; }
 .photo-count { position: absolute; top: 8px; right: 8px; background: #111c; color: white; font-size: 12px; padding: 2px 6px; }
 .look-card { align-self: start; min-width: 0; background: var(--panel); border: 1px solid #17151138; transition: border-color .15s, box-shadow .15s; }
 .look-card:hover,.look-card:focus-within { border-color: var(--ink); box-shadow: 3px 3px var(--ink); }

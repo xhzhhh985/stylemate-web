@@ -29,7 +29,7 @@ import { comparisonCandidates, filterComparisonCandidates, publishedOutfits } fr
 import { AuthApiError, getMe, login, logout, register, removeAvatar, updateNickname, uploadAvatar, type AuthUser } from '../authApi'
 import { fetchFeed, fromCommunityPost, listCommunityPosts, type CommunityPost, type FeedPage } from '../communityApi'
 import { composeLooks, recommendFromWardrobe, recommendFromWardrobeSelection, wardrobeSelectionIssue } from '../wardrobeRecommendations'
-import { demoItems, demoOutfits } from '../demoData'
+import { demoItems, inspiration as sampleLooks } from '../demoData'
 import { wardrobeRequest } from '../wardrobeApi'
 import { legacyData, outfitsKey, loadWardrobe, wardrobeKey } from '../wardrobeStorage'
 
@@ -75,7 +75,7 @@ const firstPage = ref<FeedPage>()
 const communityScroll = ref(0)
 function cachePosts(posts: Outfit[]) {
   const merged = new Map(remoteOutfits.value.map(post => [post.id, post]))
-  for (const post of posts) merged.set(post.id, post)
+  for (const post of posts) if (!post.demo) merged.set(post.id, post)
   remoteOutfits.value = [...merged.values()]
 }
 function updateReaction(post: Outfit, kind: 'like' | 'favorite', enabled: boolean) {
@@ -513,13 +513,7 @@ const recommendationTarget = computed<Target | null>(() => {
 watch(mode, () => { matchError.value = ''; resultVisible.value = false })
 watch(query, () => { resultVisible.value = false; matchError.value = '' })
 
-const outfits = computed<Outfit[]>(() => {
-  const presets: Outfit[] = (authUser.value ? [] : demoOutfits).flatMap(({ itemIds, ...outfit }) => {
-    const garments = itemIds.map(id => demoItems.find(item => item.id === id)).filter((item): item is Garment => Boolean(item))
-    return garments.length === itemIds.length ? [{ ...outfit, published: true, demo: true, garments }] : []
-  })
-  return [...savedOutfits.value, ...remoteOutfits.value, ...presets]
-})
+const outfits = computed<Outfit[]>(() => [...savedOutfits.value, ...remoteOutfits.value, ...sampleLooks])
 const skipped = ref<number[]>([])
 const seen = ref<string[]>([])
 const pool = computed(()=>items.value.filter(g=>!skipped.value.includes(g.id)))
@@ -566,7 +560,7 @@ const collectionLinks = computed(() => [
   { tab: 'posts', label: '我的发布', count: ownPosts.value.length },
   { tab: 'favorites', label: '我的收藏', count: favorites.value.length },
 ] as const)
-const communityOutfits = computed(() => publishedOutfits([...remoteOutfits.value, ...outfits.value.filter(outfit => outfit.demo)]))
+const communityOutfits = computed(() => [...publishedOutfits(remoteOutfits.value), ...sampleLooks])
 const compareBase = computed(() => previewLook.value ?? (pinnedPreview.value?.id===compareBaseId.value?pinnedPreview.value:undefined) ?? displayOutfits.value.find(outfit => outfit.id === compareBaseId.value)
   ?? ownPosts.value.find(outfit => outfit.id === compareBaseId.value) ?? null)
 const compareCandidate = computed(() => displayOutfits.value.find(outfit => outfit.id === compareCandidateId.value) ?? null)
@@ -1091,7 +1085,7 @@ function chooseWardrobePhoto(event: Event) {
             <button v-if="page==='home' && heroLook" type="button" class="poster" @click="visitLook(heroLook)">
               <span class="label">LOOK 01.</span>
               <LookSpread :look="heroLook"/>
-              <span class="stamp">今日<b>Pick</b></span><span class="caption"><span>{{heroLook.title}}</span><StyleIcon name="arrow"/></span>
+              <span class="stamp">{{heroLook.demo?'示例':'今日'}}<b>Pick</b></span><span class="caption"><span>{{heroLook.title}}</span><StyleIcon name="arrow"/></span>
             </button>
             <button v-else-if="page==='home'" type="button" class="poster starter" @click="showAdd=true">
               <StyleIcon name="hanger"/><strong>{{items.length?'继续添加衣物':'录入第一件衣物'}} →</strong>
@@ -1147,7 +1141,7 @@ function chooseWardrobePhoto(event: Event) {
             <div class="ed-grid">
               <button class="ed-card" v-for="(look,index) in homeLooks.slice(page==='home'?1:0,page==='home'?4:3)" :key="look.id" @click="visitLook(look)">
                 <div class="ed-cover"><small>0{{index+1}} /</small><LookSpread :look="look"/></div>
-                <h3>{{look.title}} <StyleIcon name="arrow"/></h3><p>{{look.scene}}　/　{{look.garments.length?look.garments.length+' 件单品':'整套照片'}}</p>
+                <h3>{{look.title}} <StyleIcon name="arrow"/></h3><p>{{look.demo?'示例 · ':''}}{{look.scene}}　/　{{look.garments.length?look.garments.length+' 件单品':'整套照片'}}</p>
               </button>
             </div>
           </template>
@@ -1155,7 +1149,7 @@ function chooseWardrobePhoto(event: Event) {
           <div class="section-heading"><div><span class="eyebrow">YOUR WARDROBE</span><h2>衣橱里的新灵感</h2></div><button class="text-button" type="button" @click="navigate('wardrobe')">查看全部 <span>→</span></button></div>
           <div v-if="items.length" class="preview-grid"><button v-for="item in items.slice(0, 4)" :key="item.id" class="preview-card" type="button" @click="useForMatch(item)"><div class="art-surface" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" /><span class="image-label">{{ item.category }}</span></div><div class="preview-info"><strong>{{ item.name }}</strong><span>{{ item.style }} · {{ item.season }}</span></div></button></div>
           <div v-else class="empty-state"><span>▦</span><h3>衣橱还是空的</h3><p>从录入第一件衣物开始，慢慢建立自己的衣橱。</p><button class="primary-button" type="button" @click="showAdd = true">录入第一件衣物</button></div>
-          <p class="edition-counts">衣橱 {{items.length}} 件　/　已保存 {{savedOutfits.length}} 套　/　社区 {{(firstPage?.total??0)+(authUser?0:demoOutfits.length)}} 套</p>
+          <p class="edition-counts">衣橱 {{items.length}} 件　/　已保存 {{savedOutfits.length}} 套　/　社区发布 {{firstPage?.total ?? 0}} 套　/　灵感示例 {{sampleLooks.length}} 套</p>
           </template>
         </template>
 

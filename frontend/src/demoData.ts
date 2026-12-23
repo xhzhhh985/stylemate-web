@@ -1,3 +1,5 @@
+import type { Outfit } from './outfitTypes'
+
 export type DemoGarment = {
   id: number; name: string; category: '上衣' | '下装' | '连衣裙' | '外套' | '鞋子' | '配饰'
   color: string; season: string; style: string; tone: string; surface: string; imageUrl?: string
@@ -40,20 +42,42 @@ export const demoItems: DemoGarment[] = [
 ]
 
 export const demoOutfits = [
-  { id: 1, title: '春日轻通勤', scene: '上班', season: '春', color: '绿', style: '通勤', description: '薄荷绿与米白色的清爽组合。', author: '小橙（示例）', itemIds: [1, 2, 4, 6] },
-  { id: 2, title: '周末漫游', scene: '出游', season: '春', color: '蓝', style: '休闲', description: '牛仔外套搭配浅色裤装。', author: '林间风（示例）', itemIds: [1, 2, 3, 9] },
-  { id: 3, title: '春日红灰', scene: '约会', season: '春', color: '红', style: '甜美', description: '红色开衫和浅灰半裙，适合春季约会。', author: '米粒（示例）', itemIds: [7, 1, 8, 9] },
-  { id: 4, title: '清爽夏日', scene: '约会', season: '夏', color: '白', style: '简约', description: '奶油白连衣裙配凉鞋和小包。', author: '米粒（示例）', itemIds: [5, 13, 15] },
-  { id: 5, title: '海边轻装', scene: '出游', season: '夏', color: '蓝', style: '休闲', description: '亚麻衬衫和短裤适合炎热天气。', author: '阿蓝（示例）', itemIds: [11, 12, 13, 15] },
-  { id: 6, title: '夏夜蓝裙', scene: '聚会', season: '夏', color: '蓝', style: '甜美', description: '海蓝色连衣裙配编织凉鞋。', author: '阿蓝（示例）', itemIds: [14, 13, 15] },
-  { id: 7, title: '牛仔半裙日常', scene: '逛街', season: '夏', color: '黑', style: '复古', description: '黑色短袖与牛仔半裙的轻松搭配。', author: '小夏（示例）', itemIds: [16, 17, 13] },
-  { id: 8, title: '秋日森林通勤', scene: '上班', season: '秋', color: '绿', style: '通勤', description: '绿色风衣与焦糖色针织的秋季层次。', author: '木木（示例）', itemIds: [18, 19, 20, 21, 22] },
-  { id: 9, title: '酒红复古', scene: '聚会', season: '秋', color: '红', style: '复古', description: '酒红衬衫配烟灰阔腿裤。', author: '木木（示例）', itemIds: [23, 24, 20, 22] },
-  { id: 10, title: '秋季简约办公', scene: '上班', season: '秋', color: '灰', style: '简约', description: '棕色毛衣和灰色长裤，干净利落。', author: '小橙（示例）', itemIds: [18, 24, 20, 32] },
-  { id: 11, title: '冬日暖色', scene: '上班', season: '冬', color: '白', style: '简约', description: '米白毛衣与灰色大衣，红围巾作点缀。', author: '冬冬（示例）', itemIds: [25, 26, 27, 28, 29] },
-  { id: 12, title: '蓝棕冬日', scene: '出游', season: '冬', color: '蓝', style: '休闲', description: '深蓝毛衣配棕色灯芯绒裤。', author: '冬冬（示例）', itemIds: [30, 31, 27, 28] },
-  { id: 13, title: '冬季黑白通勤', scene: '上班', season: '冬', color: '黑', style: '正式', description: '黑白基础款搭配黑靴与手提包。', author: '阿简（示例）', itemIds: [25, 26, 27, 32] },
+  { id: 1, title: '春日轻通勤', scene: '上班', season: '春', color: '绿', style: '通勤', description: '薄荷绿与米白色的清爽组合。', itemIds: [1, 2, 4, 6] },
+  { id: 2, title: '周末漫游', scene: '出游', season: '春', color: '蓝', style: '休闲', description: '牛仔外套搭配浅色裤装。', itemIds: [1, 2, 3, 9] },
+  { id: 3, title: '春日红灰', scene: '约会', season: '春', color: '红', style: '甜美', description: '红色开衫和浅灰半裙，适合春季约会。', itemIds: [7, 1, 8, 9] },
+  { id: 4, title: '清爽夏日', scene: '约会', season: '夏', color: '白', style: '简约', description: '奶油白连衣裙配凉鞋和小包。', itemIds: [5, 13, 15] },
+  { id: 5, title: '海边轻装', scene: '出游', season: '夏', color: '蓝', style: '休闲', description: '亚麻衬衫和短裤适合炎热天气。', itemIds: [11, 12, 13, 15] },
+  { id: 6, title: '夏夜蓝裙', scene: '聚会', season: '夏', color: '蓝', style: '甜美', description: '海蓝色连衣裙配编织凉鞋。', itemIds: [14, 13, 15] },
+  { id: 7, title: '牛仔半裙日常', scene: '逛街', season: '夏', color: '黑', style: '复古', description: '黑色短袖与牛仔半裙的轻松搭配。', itemIds: [16, 17, 13] },
+  { id: 8, title: '秋日森林通勤', scene: '上班', season: '秋', color: '绿', style: '通勤', description: '绿色风衣与焦糖色针织的秋季层次。', itemIds: [18, 19, 20, 21, 22] },
+  { id: 9, title: '酒红复古', scene: '聚会', season: '秋', color: '红', style: '复古', description: '酒红衬衫配烟灰阔腿裤。', itemIds: [23, 24, 20, 22] },
+  { id: 10, title: '秋季简约办公', scene: '上班', season: '秋', color: '灰', style: '简约', description: '棕色毛衣和灰色长裤，干净利落。', itemIds: [18, 24, 20, 32] },
+  { id: 11, title: '冬日暖色', scene: '上班', season: '冬', color: '白', style: '简约', description: '米白毛衣与灰色大衣，红围巾作点缀。', itemIds: [25, 26, 27, 28, 29] },
+  { id: 12, title: '蓝棕冬日', scene: '出游', season: '冬', color: '蓝', style: '休闲', description: '深蓝毛衣配棕色灯芯绒裤。', itemIds: [30, 31, 27, 28] },
+  { id: 13, title: '冬季黑白通勤', scene: '上班', season: '冬', color: '黑', style: '正式', description: '黑白基础款搭配黑靴与手提包。', itemIds: [25, 26, 27, 32] },
+  { id: 14, title: '早八教室里的薄荷绿', scene: '上学', season: '春', color: '绿', style: '休闲', description: '把浅绿夹克敞开穿，露出同色系针织。百褶裙配帆布鞋，赶课也方便。', itemIds: [1, 8, 10, 9, 6] },
+  { id: 15, title: '公园散步，穿一身浅色', scene: '散步', season: '春', color: '白', style: '运动', description: '米白裤脚挽一折，露出白球鞋的鞋面。薄荷色上衣给浅色搭配加一点变化。', itemIds: [1, 2, 33] },
+  { id: 16, title: '咖啡店里的红开衫', scene: '探店', season: '春', color: '红', style: '复古', description: '开衫只扣中间一颗纽扣，直筒裤和乐福鞋让下半身线条更干净。', itemIds: [1, 2, 7, 4, 32] },
+  { id: 17, title: '球场边的黑白配', scene: '运动', season: '夏', color: '黑', style: '运动', description: '宽松短袖配棉麻短裤，白鞋呼应浅色下装。适合傍晚到球场看比赛。', itemIds: [16, 12, 33] },
+  { id: 18, title: '冬日看展的灰白层次', scene: '看展', season: '冬', color: '灰', style: '简约', description: '灰大衣里面穿米白针织，白色运动鞋呼应高领。看展需要久站，选软底鞋更轻松。', itemIds: [25, 26, 28, 33] },
+  { id: 19, title: '图书馆的蓝白下午', scene: '上学', season: '夏', color: '蓝', style: '休闲', description: '亚麻衬衫前摆塞入牛仔半裙，白运动鞋和大托特包适合带着书穿梭校园。', itemIds: [11, 17, 33, 6] },
+  { id: 20, title: '秋日郊游的轻便风衣', scene: '郊游', season: '秋', color: '绿', style: '运动', description: '白球鞋给深色牛仔裤留一点亮色。早晚套上绿风衣，升温后单穿针织衫。', itemIds: [18, 19, 21, 33] },
+  { id: 21, title: '答辩日的酒红衬衫', scene: '答辩', season: '秋', color: '红', style: '正式', description: '衬衫扎进黑色直筒裤，包和裤子统一用黑色。酒红领口给上半身留一个重点。', itemIds: [23, 19, 20, 32] },
+  { id: 22, title: '去旧书店的焦糖色', scene: '逛街', season: '秋', color: '棕', style: '复古', description: '棕色针织和单肩包取同一色系，烟灰阔腿裤配白球鞋，方便步行。', itemIds: [18, 24, 33, 22] },
+  { id: 23, title: '冬日面试，深蓝与灰', scene: '面试', season: '冬', color: '蓝', style: '通勤', description: '深蓝圆领毛衣搭黑裤和黑靴，灰色大衣提亮肩线。进室内脱下大衣也完整。', itemIds: [30, 26, 27, 28, 32] },
+  { id: 24, title: '节日聚餐的一抹红', scene: '聚餐', season: '冬', color: '红', style: '复古', description: '米白针织配灯芯绒长裤，红围巾松松绕一圈，保留高领的层次。', itemIds: [25, 31, 27, 29] },
 ]
+
+// Keep inspiration IDs separate from private rows and negated community IDs.
+const catalog = new Map(demoItems.map(item => [item.id, item]))
+const order = [14, 17, 21, 23, 4, 8, 15, 24, 19, 16, 20, 11, 2, 18, 22, 13, 1, 5, 9, 12, 3, 6, 10, 7]
+export const inspiration: Outfit[] = order.map(id => {
+  const { itemIds, ...look } = demoOutfits.find(row => row.id === id)!
+  return {
+    ...look, id: -47_000_000_000 - id, demo: true, published: false,
+    author: 'StyleMate 示例', garments: itemIds.map(key => catalog.get(key)!),
+  }
+})
 
 /** Older guest demos receive new sample IDs once without restoring deleted old items. */
 export function addNewDemoItems<T extends { id: number }>(saved: readonly T[], samples: readonly T[]): T[] {
