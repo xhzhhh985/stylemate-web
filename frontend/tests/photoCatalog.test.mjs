@@ -7,7 +7,7 @@ import { defaults, filterLocal } from '../src/discovery.ts'
 import { wardrobeKey, outfitsKey } from '../src/wardrobeStorage.ts'
 
 test('两套示例与游客存储互相独立', () => {
-  assert.deepEqual([demoItems.length, inspiration.length, photoItems.length, photoLooks.length], [33,24,100,72])
+  assert.deepEqual([demoItems.length, inspiration.length, photoItems.length, photoLooks.length], [33,24,100,41])
   for (const key of [wardrobeKey, outfitsKey]) assert.notEqual(key('guest'), key('guest-photos'))
   for (const look of photoLooks) {
     assert.ok(look.demo && !look.ownerId && !look.published && !look.serverId)
@@ -19,7 +19,7 @@ test('两套示例与游客存储互相独立', () => {
 test('每张 WebP 均有独立文件及出处', () => {
   const rows = [...photoLooks, ...photoItems]
   const credits = readFileSync('public/inspiration/credits.html', 'utf8')
-  assert.equal(new Set(rows.map(r=>r.imageUrl)).size, 172)
+  assert.equal(new Set(rows.map(r=>r.imageUrl)).size, 141)
   for (const row of rows) {
     const file = readFileSync('public'+row.imageUrl)
     assert.equal(file.toString('ascii',8,12),'WEBP')

@@ -25,8 +25,7 @@ onUnmounted(() => observer.disconnect())
       </div>
       <LookCover v-else :post="post" />
       <span v-if="post.gallery?.length" class="photo-count">▧ {{ post.gallery.length + 1 }}</span>
-      <small v-if="post.demo && post.description.startsWith('上海街拍')" class="photo-count">上海街拍</small>
-      <small v-else-if="post.demo && post.description.startsWith('韩系穿搭')" class="photo-count">韩系穿搭</small>
+      <small v-if="post.demo && /^(上海街拍|北京街拍|韩系穿搭|单品拼搭)/.test(post.description)" class="photo-count">{{ post.description.split(' · ')[0] }}</small>
       <h2>{{ post.title }}</h2>
     </button>
     <div v-if="post.demo" class="sample-meta"><template v-if="post.cut">{{post.cut}} · </template>{{ post.season }}季 · {{ post.scene }}<template v-if="post.scene !== post.style"> · {{ post.style }}</template></div>

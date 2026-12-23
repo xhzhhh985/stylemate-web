@@ -4,8 +4,8 @@ import type { AuthUser } from '../authApi'
 import type { BrowseTab, Outfit } from '../outfitTypes'
 import { wardrobeRequest } from '../wardrobeApi'
 import { fetchFeed, type FeedPage } from '../communityApi'
-import { defaults, filterLocal } from '../discovery'
-import { channels, rankLooks, type Context, type Taste } from '../lookRanking'
+import { defaults, filterLocal, searchInspiration } from '../discovery'
+import { inChannel, rankLooks, type Context, type Taste } from '../lookRanking'
 import InspirationTools from './InspirationTools.vue'
 import DiscoveryFilters from './DiscoveryFilters.vue'
 import CreatorProfile from './CreatorProfile.vue'
@@ -84,9 +84,9 @@ function updateTaste(taste:Taste) {
 
 const examples = computed(() => {
   if (tab.value !== 'community' || authorId.value || loading.value || hasMore.value) return []
-  const results = filterLocal(props.community.filter(post => post.demo), search.value.replace(/^#/, ''), filters.value)
+  const results = searchInspiration(props.community.filter(post => post.demo), search.value.replace(/^#/, ''), filters.value)
     .filter(p => (!cut.value || p.cut === cut.value) &&
-      (!channel.value || channels[channel.value]?.test([p.title,p.scene,p.style,p.description].join(' '))))
+      inChannel(p,channel.value))
   return personal.value ? rankLooks(results,context.value) : results
 })
 const tabs = computed(() => [
@@ -249,7 +249,7 @@ function remove(post: Outfit) {
         {{ entry.title }} <span v-if="entry.count !== undefined">{{ entry.count }}</span>
       </button>
     </div>
-    <label class="search-box browse-search"><span>⌕</span><input v-model="search" maxlength="100" placeholder="搜索名称、作者、颜色或季节" aria-label="搜索穿搭关键词" /></label>
+    <label class="search-box browse-search"><span>⌕</span><input v-model="search" maxlength="100" placeholder="搜早八、实习、夏季通勤…" aria-label="搜索穿搭关键词" /></label>
   </div>
   <DiscoveryFilters v-if="!locked && !local" v-model="filters" :recommended="discover" v-model:personalized="personal" />
   <p v-if="error" class="inline-notice" role="alert">{{ error }} <button type="button" @click="emit('refresh')">重试</button></p>

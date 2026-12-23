@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { channels, cuts, type Taste } from '../lookRanking'
+import { channels, cuts, routines, type Taste } from '../lookRanking'
 import { styles } from '../styleIntent'
 
 const props = defineProps<{ photos: boolean; taste: Taste }>()
@@ -28,7 +28,7 @@ function save() {
       <button class="configure" type="button" @click="configure">推荐偏好</button>
     </div>
     <div class="scenes">
-      <button v-for="name in Object.keys(channels).filter(c => photos || !['上海街拍','韩系'].includes(c))" type="button" :key="name"
+      <button v-for="name in Object.keys(channels).filter(c => c !== '上班' && (photos || !['国内街拍','上海街拍','北京街拍','韩系','单品拼搭'].includes(c)))" type="button" :key="name"
         :aria-pressed="channel === name" @click="channel = channel === name ? '' : name">{{ name }}</button>
     </div>
   </div>
@@ -40,6 +40,11 @@ function save() {
       <div v-if="photos" class="segments">
         <button v-for="name in ['', ...cuts]" :key="name" type="button"
           :aria-pressed="draft.cut === name" @click="draft.cut = name">{{ name || '不限' }}</button>
+      </div>
+      <h3>平时去哪里？</h3>
+      <div class="segments">
+        <button v-for="name in ['', ...routines]" :key="name" type="button"
+          :aria-pressed="(draft.routine || '') === name" @click="draft.routine = name">{{ name || '不限' }}</button>
       </div>
       <h3>喜欢的风格 · 可多选</h3>
       <div class="choices">

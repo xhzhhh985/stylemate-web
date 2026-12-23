@@ -19,7 +19,7 @@ from app.trials import router as trials_router
 app = FastAPI(
     title="StyleMate API",
     lifespan=provider_lifespan,
-    version="0.2.0-alpha.50",
+    version="0.2.0-alpha.51",
     openapi_url=None if is_production else "/openapi.json",
 )
 
