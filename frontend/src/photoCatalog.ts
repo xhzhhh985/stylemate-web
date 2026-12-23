@@ -14,17 +14,22 @@ function pictured(name: string, id: number, season: string, style: string): Garm
     : /鞋|靴/.test(name) ? '鞋子'
     : /包|帽|带$|围巾|丝巾|发箍|手套|袜/.test(name) && name !== '黑色吊带' ? '配饰'
     : /裤|裙/.test(name) ? '下装'
-    : /外套|夹克|大衣|羽绒|马甲|皮衣|开衫|风衣/.test(name) ? '外套' : '上衣'
+    : /外套|西装|夹克|大衣|羽绒|马甲|皮衣|开衫|风衣/.test(name) ? '外套' : '上衣'
   const color = name.startsWith('卡其') ? '卡其' : name.match(/[白黑灰绿黄棕粉米蓝红橙紫]/)?.[0] ??
     (/浅色|裸色|丝巾|运动鞋/.test(name) ? '米' : /牛仔/.test(name) ? '蓝' : /豹纹/.test(name) ? '棕' : '黑')
   return { name, id, category, color, season, style, tone: tones[color]!, surface: '#f0eee9' }
 }
 
 const byId = new Map(photoItems.map(item => [item.id, item]))
+// Editorial styling categories for these outfits only, independent of the person wearing them.
+const menswear = new Set([5056,5040,5085,5086,5020,514,2058,3635,2098,527,1300,573,12,1317,662,3628,3619,3722])
+const neutral = new Set([508,3728,3746,3715,13,2040,1396,510,3612,2039,2318,2109,2308,2026,2301,3712,3733,3643,3694,3634])
 export const photoLooks: Outfit[] = looks.map(([id, title, scene, season, style, tags]) => ({
   id: -49_000_000_000 - id, title, scene, season, style, tags,
+  cut: menswear.has(id) ? '男装' : neutral.has(id) ? '中性' : '女装',
   imageUrl: '/inspiration/' + id + '.webp',
-  description: '照片搭配 · ' + tags.join('、'),
+  description: ([5017,5020,5021].includes(id) ? '上海街拍' :
+    id >= 5040 ? '韩系穿搭' : '照片搭配') + ' · ' + tags.join('、'),
   author: 'StyleMate 精选灵感', demo: true, published: false,
   garments: tags.map((name, i) => pictured(name, -id * 10 - i, season, style)),
 }))

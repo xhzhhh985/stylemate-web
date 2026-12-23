@@ -31,6 +31,7 @@ import { fetchFeed, fromCommunityPost, listCommunityPosts, type CommunityPost, t
 import { composeLooks, recommendFromWardrobe, recommendFromWardrobeSelection, wardrobeSelectionIssue } from '../wardrobeRecommendations'
 import { demoItems, inspiration as illustrations } from '../demoData'
 import { stylingRequests } from '../stylingRequests'
+import { rankLooks, readTaste, seasonNow, type Taste } from '../lookRanking'
 import { photoItems, photoLooks } from '../photoCatalog'
 import { wardrobeRequest } from '../wardrobeApi'
 import { legacyData, outfitsKey, loadWardrobe, wardrobeKey } from '../wardrobeStorage'
@@ -197,8 +198,25 @@ function comparePair(){
  comparingPair.value=true
 }
 const mode=computed<Mode>(()=>photoImage.value?'photo':selectedMatchIds.value.length?'item':'text')
+const tasteKey = computed(() => 'stylemate-discovery-v1:' + (authUser.value?.id ?? 'guest'))
+const taste = ref<Taste>(readTaste(null))
+watch(tasteKey, key => {
+  try { taste.value = readTaste(localStorage.getItem(key)) }
+  catch { taste.value = readTaste(null) }
+}, {immediate:true})
+function saveTaste(next: Taste) {
+  taste.value = next
+  try { localStorage.setItem(tasteKey.value, JSON.stringify(next)) }
+  catch { notify('偏好仅在本次浏览中生效') }
+}
+const ranking = computed(() => ({
+  taste: {...taste.value, styles: taste.value.styles.length ? taste.value.styles : prefs.value.styles},
+  season: seasonNow(), items: authUser.value ? items.value : [],
+  liked: liked.value, favorites: favorites.value, history: remoteOutfits.value,
+}))
+const recommendedSamples = computed(() => rankLooks(sampleLooks.value,ranking.value))
 const homeLooks=computed<Outfit[]>(()=>{
- if(photoMode.value && !authUser.value) return photoLooks.slice(0,4)
+ if(photoMode.value && !authUser.value) return recommendedSamples.value.slice(0,4)
  const collection:Outfit[]=[]
  const seen = new Set<string>()
  const add=(garments:Garment[],title:string,scene:string)=>{
@@ -224,7 +242,7 @@ const homeLooks=computed<Outfit[]>(()=>{
    const candidate=recommendFromWardrobeSelection(items.value,[item.id],1)[0]
    if(candidate)add(candidate.garments,item.name+'的搭配',item.style)
  }
- const fallback=[...savedOutfits.value,...communityOutfits.value]
+ const fallback=[...savedOutfits.value,...publishedOutfits(remoteOutfits.value),...recommendedSamples.value]
  return [...collection,...fallback].slice(0,4)
 })
 const heroLook=computed(()=>homeLooks.value[0])
@@ -1130,7 +1148,7 @@ function chooseWardrobePhoto(event: Event) {
           <a v-if="photoMode" href="/inspiration/credits.html" target="_blank" rel="noopener noreferrer">图片来源 ↗</a>
         </div>
         <div v-if="page === 'community' || (page === 'compare' && compareReturnPage === 'community')" v-show="page === 'community'">
-          <CommunityPanel @recreate="startRemake" :linked="inboxPost" @consumed="inboxPost = undefined" :key="String(authUser?.id ?? 0) + photoMode"
+          <CommunityPanel :ranking="ranking" @taste="saveTaste" @recreate="startRemake" :linked="inboxPost" @consumed="inboxPost = undefined" :key="String(authUser?.id ?? 0) + photoMode"
             v-model:tab="browseTab" v-model:search="communitySearch" v-model:author-id="authorId"
             :user="authUser" :mine="savedOutfits" :posts="ownPosts" :community="communityOutfits" :first="firstPage"
             :paused="page === 'compare'" @cache="cachePosts" @reaction="updateReaction"

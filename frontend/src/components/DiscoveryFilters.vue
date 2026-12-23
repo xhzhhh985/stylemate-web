@@ -3,6 +3,8 @@ import { colors } from '../labels'
 import { computed, ref } from 'vue'
 import type { Filters } from '../discovery'
 const filters = defineModel<Filters>({ required: true })
+defineProps<{ recommended: boolean }>()
+const personalized = defineModel<boolean>('personalized', {default:false})
 const more = ref(false)
 const options = [
   { key: 'season', label: '季节', values: ['春','夏','秋','冬','四季'] },
@@ -10,14 +12,20 @@ const options = [
   { key: 'category', label: '品类', values: ['上衣','下装','连衣裙','外套','鞋子','配饰'] },
 ] as const
 const active = computed(() => options.map(o => filters.value[o.key]).filter(Boolean))
+function setOrder(value:string) {
+  personalized.value = value === 'personal'
+  filters.value.sort = value === 'likes' ? 'likes' : 'latest'
+}
 </script>
 <template>
   <div class="discover">
     <div class="channel-row" :class="{ expanded: more }">
       <button v-for="name in ['','通勤','休闲','运动','简约','复古']" :key="name" type="button"
         :aria-pressed="filters.style === name" @click="filters.style = name">{{ name || '全部' }}</button>
-      <button type="button" :aria-expanded="more" @click="more = !more">{{ !more && filters.sort === 'likes' ? '最热' : '更多' }}{{ more ? ' −' : ' +' }}</button>
-      <select v-model="filters.sort" aria-label="排序"><option value="latest">最新发布</option><option value="likes">最多点赞</option></select>
+      <button type="button" class="more" :aria-expanded="more" @click="more = !more">{{ !more && filters.sort === 'likes' ? '最热' : !more && filters.style ? filters.style : '筛选' }}{{ more ? ' −' : ' +' }}</button>
+      <select :value="recommended && personalized ? 'personal' : filters.sort" aria-label="排序"
+        @change="setOrder(($event.target as HTMLSelectElement).value)">
+        <option v-if="recommended" value="personal">为你推荐</option><option value="latest">最新发布</option><option value="likes">最多点赞</option></select>
     </div>
     <div v-if="more || active.length" class="refine">
       <template v-if="more">
@@ -26,7 +34,7 @@ const active = computed(() => options.map(o => filters.value[o.key]).filter(Bool
         </label>
       </template>
       <span v-else>{{ active.join(' / ') }}</span>
-      <button type="button" class="text-button" @click="filters.season = filters.color = filters.category = ''">清除筛选</button>
+      <button type="button" class="text-button" @click="filters.style = filters.season = filters.color = filters.category = ''">清除筛选</button>
     </div>
   </div>
 </template>
@@ -41,7 +49,12 @@ select { background: var(--panel); border: 1px solid var(--ink); padding: 5px; f
 .refine select { margin-left: 5px; }
 @media(max-width:560px) { .channel-row, .refine { font-size: 12px; gap: 7px 12px; } }
 @media (max-width: 560px) {
-  .discover { margin: 10px 0 14px; }
+  .discover { position:relative; margin:0; border:0; }
+  .channel-row:not(.expanded) { padding:0; }
+  .channel-row:not(.expanded) button:not(.more) { display:none; }
+  .channel-row .more { position:absolute; right:0; top:-44px; width:68px; height:44px; border:1px solid var(--ink); background:var(--panel); }
+  .channel-row.expanded { padding:6px 0; }
+  .refine { border:0; }
   .channel-row { padding: 2px 0; gap: 4px; justify-content: space-between; }
   .channel-row button { flex: 1 0 auto; min-height: 42px; font-size: 13px; }
   .channel-row:not(.expanded) select { display: none; }

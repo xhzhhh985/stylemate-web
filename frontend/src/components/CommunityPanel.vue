@@ -5,6 +5,8 @@ import type { BrowseTab, Outfit } from '../outfitTypes'
 import { wardrobeRequest } from '../wardrobeApi'
 import { fetchFeed, type FeedPage } from '../communityApi'
 import { defaults, filterLocal } from '../discovery'
+import { channels, rankLooks, type Context, type Taste } from '../lookRanking'
+import InspirationTools from './InspirationTools.vue'
 import DiscoveryFilters from './DiscoveryFilters.vue'
 import CreatorProfile from './CreatorProfile.vue'
 import ReportContent from './ReportContent.vue'
@@ -14,6 +16,7 @@ import LookDetail from './LookDetail.vue'
 import PostReactions from './PostReactions.vue'
 
 const props = defineProps<{
+  ranking: Context
   linked?: Outfit
   paused: boolean
   first?: FeedPage
@@ -26,6 +29,7 @@ const props = defineProps<{
   error: string
 }>()
 const emit = defineEmits<{
+  taste: [next: Taste]
   recreate: [post: Outfit]
   consumed: []
   cache: [posts: Outfit[]]
@@ -58,9 +62,32 @@ const local = computed(() => !authorId.value && (tab.value === 'mine' || tab.val
 const following = computed(() => !authorId.value && tab.value === 'following')
 const locked = computed(() => !props.user && !authorId.value && ['posts', 'favorites', 'following'].includes(tab.value))
 const showInspiration = ref(true)
+const discover = computed(() => tab.value === 'community' && !authorId.value)
+const personal = ref(true)
+const cut = ref('')
+const channel = ref('')
+// Keep a stable order during detail/compare and infinite scroll. Apply views on the next visit.
+const sessionViews = ref(props.ranking.taste.views)
+const context = computed(() => ({...props.ranking, season:filters.value.season || props.ranking.season,
+  taste:{...props.ranking.taste,views:sessionViews.value}}))
+function remember(post:Outfit) {
+  if (!post.style || !discover.value) return
+  const taste = props.ranking.taste
+  emit('taste', {...taste,views:[post.style,...taste.views].slice(0,20)})
+}
+function updateTaste(taste:Taste) {
+  sessionViews.value = taste.views
+  personal.value = true
+  filters.value.sort = 'latest'
+  emit('taste',taste)
+}
+
 const examples = computed(() => {
   if (tab.value !== 'community' || authorId.value || loading.value || hasMore.value) return []
-  return filterLocal(props.community.filter(post => post.demo), search.value.replace(/^#/, ''), filters.value)
+  const results = filterLocal(props.community.filter(post => post.demo), search.value.replace(/^#/, ''), filters.value)
+    .filter(p => (!cut.value || p.cut === cut.value) &&
+      (!channel.value || channels[channel.value]?.test([p.title,p.scene,p.style,p.description].join(' '))))
+  return personal.value ? rankLooks(results,context.value) : results
 })
 const tabs = computed(() => [
   { id: 'community', title: '社区穿搭', count: props.first?.total || undefined, empty: '还没有公开穿搭。' },
@@ -75,7 +102,10 @@ const visible = computed(() => {
   if (local.value) return filterLocal(tab.value === 'mine' ? props.mine : props.posts, search.value, filters.value)
   const feed = tab.value === 'favorites' && !authorId.value
     ? rows.value.filter(p => props.favorites.includes(p.serverId!)) : rows.value
-  return feed
+  if (!personal.value || !discover.value) return feed
+  const ranked:Outfit[]=[]
+  for(let i=0;i<feed.length;i+=20) ranked.push(...rankLooks(feed.slice(i,i+20),context.value))
+  return ranked
 })
 const saved = (post: Outfit) => props.mine.some(o => o.serverId === post.serverId)
 const active = (post: Outfit, kind: 'like' | 'favorite') =>
@@ -139,6 +169,7 @@ function byTag(value: string) {
   void nextTick(() => window.scrollTo(0, 0))
 }
 function open(post: Outfit) {
+  remember(post)
   if (tab.value === 'mine' && !authorId.value) emit('edit', post)
   else detail.value = post
 }
@@ -149,7 +180,10 @@ function leaveAuthor() {
   previous = undefined
 }
 function switchTab(id: BrowseTab) {
+  cut.value = channel.value = ''
+  sessionViews.value = props.ranking.taste.views
   previous = undefined
+  personal.value = true
   filters.value = defaults()
   tab.value = id
   search.value = ''
@@ -208,7 +242,7 @@ function remove(post: Outfit) {
     <div><h1>穿搭广场<span class="heading-spark">✳</span></h1></div>
     <button class="outline-button" type="button" @click="emit('create')">＋ 发布穿搭</button>
   </div>
-  <div class="browse-toolbar">
+  <div class="browse-toolbar" :class="{ refinable: !locked && !local }">
     <div v-if="!authorId" class="browse-tabs" aria-label="穿搭分类">
       <button v-for="entry in tabs" :key="entry.id" type="button" :aria-pressed="tab === entry.id"
         :class="{ active: tab === entry.id }" @click="switchTab(entry.id)">
@@ -217,7 +251,7 @@ function remove(post: Outfit) {
     </div>
     <label class="search-box browse-search"><span>⌕</span><input v-model="search" maxlength="100" placeholder="搜索名称、作者、颜色或季节" aria-label="搜索穿搭关键词" /></label>
   </div>
-  <DiscoveryFilters v-if="!locked && !local" v-model="filters" />
+  <DiscoveryFilters v-if="!locked && !local" v-model="filters" :recommended="discover" v-model:personalized="personal" />
   <p v-if="error" class="inline-notice" role="alert">{{ error }} <button type="button" @click="emit('refresh')">重试</button></p>
   <p v-if="tab === 'posts' && !authorId" class="browse-help">这里包含以前发布的穿搭。编辑只影响社区内容，撤回后可重新发布。</p>
   <div v-if="locked" class="empty-state"><h3>登录后查看{{ current.title }}</h3><button class="outline-button" @click="emit('login')">登录 / 注册</button></div>
@@ -238,7 +272,7 @@ function remove(post: Outfit) {
       </div>
     </LookCard>
   </div>
-  <div v-else-if="!loading && !loadError && !examples.length" class="empty-state">
+  <div v-else-if="!loading && !loadError && !examples.length && !cut && !channel" class="empty-state">
     <h3>{{ hasFilters ? '没有找到匹配的穿搭' : authorId ? '这位作者还没有公开穿搭。' : current.empty }}</h3>
     <button v-if="following && !hasFilters"
       class="text-button" @click="switchTab('community')">发现穿搭 →</button>
@@ -248,13 +282,18 @@ function remove(post: Outfit) {
     <span v-if="loading">加载中…</span>
     <button v-else-if="loadError || hasMore" class="text-button" @click="load">{{ loadError || '加载更多' }}</button>
   </div>
-  <section v-if="examples.length" class="inspiration">
+  <section v-if="discover && !loading && !hasMore && (examples.length || cut || channel)" class="inspiration">
     <button type="button" class="inspiration-head" :aria-expanded="showInspiration"
       @click="showInspiration = !showInspiration">
       <strong>穿搭灵感</strong><span>{{ examples.length }} 套示例</span>
       <span>{{ showInspiration ? '收起 −' : '展开 +' }}</span>
     </button>
-    <div v-if="showInspiration" class="waterfall">
+    <InspirationTools v-if="showInspiration" v-model:cut="cut" v-model:channel="channel"
+      :photos="community.some(p => p.demo && p.imageUrl)" :taste="ranking.taste" @save="updateTaste" />
+    <p v-if="showInspiration && !examples.length" class="browse-help">暂无符合条件的灵感。
+      <button class="text-button" @click="cut = channel = search = ''; filters = defaults()">重置筛选</button>
+    </p>
+    <div v-if="showInspiration && examples.length" class="waterfall">
       <LookCard v-for="post in examples" :key="post.id" :post="post" :personal="false" @open="open(post)" />
     </div>
   </section>
@@ -300,10 +339,17 @@ function remove(post: Outfit) {
 @media(max-width:1280px) { .waterfall { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media(max-width:1024px) { .waterfall { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 12px; } }
 @media(max-width:620px) {
-  .browse-tabs { grid-template-columns: repeat(6,minmax(0,1fr)); }
-  .browse-tabs button { grid-column: span 2; padding: 9px 2px; }
-  .browse-tabs button:nth-child(-n+2) { grid-column: span 3; }
-  .browse-tabs span { margin-left: 1px; }
+  .browse-toolbar { margin-top: 0; gap: 6px; }
+  .browse-toolbar.refinable .browse-search { flex: none; width: calc(100% - 75px); min-width: 0; }
+  .inspiration { margin-top: 6px; }
+  .inspiration-head { min-height: 36px; }
+  .inspiration-head strong { font-size:16px; }
+  .browse-tabs { display:flex; flex-wrap:nowrap; overflow-x:auto; gap:14px; scrollbar-width:none; }
+  .browse-tabs button { flex:none; border:0; border-bottom:2px solid transparent; background:transparent; }
+  .browse-tabs button.active { background:transparent; color:var(--ink); font-weight:bold; border-color:var(--accent); }
+  .browse-tabs button { padding: 7px 2px; }
+
+  .browse-tabs span { display: none; }
 }
 @media(max-width:520px) {
   .waterfall { column-gap: 9px; }

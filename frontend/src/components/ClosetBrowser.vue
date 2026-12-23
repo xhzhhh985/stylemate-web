@@ -137,6 +137,8 @@ defineExpose({ focus: () => {
   </div>
 </template>
 <style scoped>
+.photo:has(img[src^="/inspiration/"]) { background: #f2f0eb !important; }
+.photo img[src^="/inspiration/"] { padding: 5%; }
 .closet { min-width: 0; container-type: inline-size; scroll-margin-top: 78px; }
 .closet-tools { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid; padding-bottom: 16px; }
 .kinds,.facets,.shelf-heading,.actions { display: flex; align-items: center; gap: 6px; }

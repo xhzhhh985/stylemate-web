@@ -602,3 +602,14 @@ body:has(dialog[open]) {
 .preview-bar button { min-height: 34px; padding: 5px 12px; background: var(--panel); }
 .preview-bar button[aria-pressed='true'] { color: white; background: var(--ink); }
 .preview-bar a { color: var(--muted); text-underline-offset: 3px; }
+
+@media(max-width:560px) {
+  .app-shell .content:has(.plaza-heading) { padding-top: 8px; }
+  .app-shell .content:has(.plaza-heading) .preview-bar { margin-bottom:6px; }
+  .app-shell .content:has(.plaza-heading) .preview-bar > span { display:none; }
+  .app-shell .content:has(.plaza-heading) .preview-bar button { min-height:32px; font-size:12px; padding:3px 8px; }
+  .app-shell .content:has(.plaza-heading) .preview-bar a { font-size:12px; }
+  .app-shell .plaza-heading { margin:0 0 3px; padding:0; border:0; }
+  .app-shell .plaza-heading h1 { font-size:21px; }
+  .app-shell .plaza-heading .outline-button { min-height:32px; padding:5px 9px; }
+}
