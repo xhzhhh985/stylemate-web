@@ -30,6 +30,9 @@ jobs:
           docker compose up --build -d --wait --wait-timeout 120
           curl -fsS http://127.0.0.1:18000/ | grep 'id="app"'
           curl -fsS http://127.0.0.1:18000/api/v1/ready | grep ready
+          bash -n scripts/install-backup.sh
+          systemd-analyze calendar '*-*-* 04:00:00 Asia/Shanghai'
+          python3 -c 'import runpy, pathlib, tempfile; b=runpy.run_path("scripts/backup-daily.py"); b["save"](pathlib.Path(tempfile.mkdtemp()), ["docker","compose","exec","-T","stylemate","python","-"])'
           docker compose down -v
 
   frontend:

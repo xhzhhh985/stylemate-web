@@ -1,0 +1,11 @@
+[Unit]
+Description=Verified StyleMate backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+WorkingDirectory=/opt/stylemate
+ExecStart=/usr/bin/python3 /opt/stylemate/scripts/backup-daily.py
+TimeoutStartSec=35min

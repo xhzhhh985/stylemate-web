@@ -49,3 +49,23 @@ docker compose --env-file .env.production start stylemate
 - 新图片仍限制单张 1 MiB、1600 万像素，入库时尝试解码首帧。原数据库和历史图片不批量改写。
 - 通过生产入口 app.site 提供前端静态资源。检查浏览器网络面板中 JS 和 CSS 的 gzip 压缩，确认接口响应带 no-store。生产页限制外部脚本和页面嵌入，新增第三方资源前需重新核对内容安全策略。
 - 上线前在实际域名上复验 HTTPS 登录、图片权限、社区撤回、备份恢复和并发负载。若开放游客 AI，请先评估使用成本和滥用风险，本版未设置调用配额。
+
+## alpha.46 每日自动备份
+
+适用于 Ubuntu、项目目录 /opt/stylemate、Docker Compose 和 SQLite。线上运行 alpha.45 容器时也能安装，无需重建容器。用 root 在项目根目录执行以下命令。安装程序先启动一次备份，校验通过才启用定时器。
+
+```sh
+bash scripts/install-backup.sh
+```
+
+北京时间每天 04:00 在 /var/backups/stylemate 下生成压缩包，文件名用 UTC 时间。保留最近 7 份自动生成的成功备份。服务器离线期间错过的任务会在定时器恢复时补跑。打包前检查容器临时目录空间，快照期间短暂占用 SQLite 写锁，数据量大时写入可能等待或超时。备份只包含数据库、上传目录和校验文件，不包含 .env.production、证书或 SSH 密钥。
+
+以下命令依次检查计划、最近执行日志和备份空间。若日志报错，排查后执行 systemctl start stylemate-backup.service 重试。
+
+```sh
+systemctl list-timers --all stylemate-backup.timer
+journalctl -u stylemate-backup.service -n 20 --no-pager
+du -sh /var/backups/stylemate
+```
+
+同机备份无法防止整盘损坏或服务器释放。定期将压缩包下载到受保护的异地存储，按敏感数据保管。恢复演练只使用自己的可信备份。先在空目录中解压，进入 snapshot 后运行 sha256sum -c SHA256SUMS。将 snapshot 作为上文 backup.py --restore 的来源，恢复到全新目录验证，避免覆盖正在使用的卷。停用计划可执行 systemctl disable --now stylemate-backup.timer，已有备份保留。
