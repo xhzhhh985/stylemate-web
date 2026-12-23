@@ -589,3 +589,16 @@ body:has(dialog[open]) {
 .skip-item small { display:block; color:var(--muted); }
 .skip-item button { border:1px solid; padding:4px 9px; margin:4px 6px 0 0; }
 .skip-item button:hover { color:var(--accent); }
+
+.preview-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+  margin-bottom: 20px;
+}
+.preview-bar > div { display: flex; border: 1px solid var(--ink); }
+.preview-bar button { min-height: 34px; padding: 5px 12px; background: var(--panel); }
+.preview-bar button[aria-pressed='true'] { color: white; background: var(--ink); }
+.preview-bar a { color: var(--muted); text-underline-offset: 3px; }

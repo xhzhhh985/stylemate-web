@@ -9,7 +9,7 @@ const pieces = computed(() => {
 })
 </script>
 <template>
-  <div class="spread">
+  <div class="spread" :class="{ 'photo-grid': !look.imageUrl && pieces.some(g => g.imageUrl?.startsWith('/inspiration/')) }">
     <img v-if="look.imageUrl" :src="look.imageUrl" :alt="look.title" loading="lazy" />
     <template v-else>
       <div v-for="g in pieces" :key="g.category" class="part" :class="'p' + g.category">
@@ -184,4 +184,21 @@ const pieces = computed(() => {
   height: 88%;
   transform: none;
 }
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  grid-auto-rows: minmax(0,1fr);
+  gap: 4px;
+  padding: 4px;
+}
+.photo-grid .part {
+  position: static;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  transform: none;
+  filter: none;
+  background: var(--panel);
+}
+.photo-grid .part:last-child:nth-child(odd) { grid-column: span 2; }
 </style>

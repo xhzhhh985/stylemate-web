@@ -29,20 +29,33 @@ import { comparisonCandidates, filterComparisonCandidates, publishedOutfits } fr
 import { AuthApiError, getMe, login, logout, register, removeAvatar, updateNickname, uploadAvatar, type AuthUser } from '../authApi'
 import { fetchFeed, fromCommunityPost, listCommunityPosts, type CommunityPost, type FeedPage } from '../communityApi'
 import { composeLooks, recommendFromWardrobe, recommendFromWardrobeSelection, wardrobeSelectionIssue } from '../wardrobeRecommendations'
-import { demoItems, inspiration as sampleLooks } from '../demoData'
+import { demoItems, inspiration as illustrations } from '../demoData'
 import { stylingRequests } from '../stylingRequests'
+import { photoItems, photoLooks } from '../photoCatalog'
 import { wardrobeRequest } from '../wardrobeApi'
 import { legacyData, outfitsKey, loadWardrobe, wardrobeKey } from '../wardrobeStorage'
 
 type Page = 'home' | 'wardrobe' | 'match' | 'community' | 'profile' | 'compare' | 'admin'
 type Mode = 'item' | 'text' | 'photo'
 
-function initialItems(scope = 'guest'): Garment[] {
+const photoMode = ref(false)
+try { photoMode.value = localStorage.getItem('stylemate-preview') === 'photos' } catch { /* session only */ }
+const sampleLooks = computed(() => photoMode.value ? photoLooks : illustrations)
+const guestScope = computed(() => photoMode.value ? 'guest-photos' : 'guest')
+
+function initialItems(scope = guestScope.value): Garment[] {
+  if (scope === 'guest-photos') {
+    try {
+      const data = JSON.parse(localStorage.getItem(wardrobeKey(scope)) ?? 'null')
+      if (Array.isArray(data)) return data
+    } catch { /* use the built-in catalog */ }
+    return photoItems
+  }
   try { return loadWardrobe(scope, localStorage) }
   catch { return scope === 'guest' ? demoItems : [] }
 }
 
-function initialOutfits(scope = 'guest'): Outfit[] {
+function initialOutfits(scope = guestScope.value): Outfit[] {
   try {
     const saved = localStorage.getItem(outfitsKey(scope))
     return saved ? (JSON.parse(saved) as Outfit[]) : []
@@ -185,6 +198,7 @@ function comparePair(){
 }
 const mode=computed<Mode>(()=>photoImage.value?'photo':selectedMatchIds.value.length?'item':'text')
 const homeLooks=computed<Outfit[]>(()=>{
+ if(photoMode.value && !authUser.value) return photoLooks.slice(0,4)
  const collection:Outfit[]=[]
  const seen = new Set<string>()
  const add=(garments:Garment[],title:string,scene:string)=>{
@@ -514,7 +528,7 @@ const recommendationTarget = computed<Target | null>(() => {
 watch(mode, () => { matchError.value = ''; resultVisible.value = false })
 watch(query, () => { resultVisible.value = false; matchError.value = '' })
 
-const outfits = computed<Outfit[]>(() => [...savedOutfits.value, ...remoteOutfits.value, ...sampleLooks])
+const outfits = computed<Outfit[]>(() => [...savedOutfits.value, ...remoteOutfits.value, ...sampleLooks.value])
 const skipped = ref<number[]>([])
 const seen = ref<string[]>([])
 const pool = computed(()=>items.value.filter(g=>!skipped.value.includes(g.id)))
@@ -561,7 +575,7 @@ const collectionLinks = computed(() => [
   { tab: 'posts', label: '我的发布', count: ownPosts.value.length },
   { tab: 'favorites', label: '我的收藏', count: favorites.value.length },
 ] as const)
-const communityOutfits = computed(() => [...publishedOutfits(remoteOutfits.value), ...sampleLooks])
+const communityOutfits = computed(() => [...publishedOutfits(remoteOutfits.value), ...sampleLooks.value])
 const compareBase = computed(() => previewLook.value ?? (pinnedPreview.value?.id===compareBaseId.value?pinnedPreview.value:undefined) ?? displayOutfits.value.find(outfit => outfit.id === compareBaseId.value)
   ?? ownPosts.value.find(outfit => outfit.id === compareBaseId.value) ?? null)
 const compareCandidate = computed(() => displayOutfits.value.find(outfit => outfit.id === compareCandidateId.value) ?? null)
@@ -870,6 +884,20 @@ function notify(message: string) {
   toast.value = message
   window.setTimeout(() => { toast.value = '' }, 3500)
 }
+function setPreview(photos: boolean) {
+  if (photoMode.value === photos) return
+  photoMode.value = photos
+  try { localStorage.setItem('stylemate-preview', photos ? 'photos' : 'illustrations') }
+  catch { notify('仅本次浏览切换展示方式') }
+  if (!authUser.value) {
+    selectedMatchIds.value = []
+    items.value = initialItems()
+    savedOutfits.value = initialOutfits()
+  }
+  inspiration.value = undefined
+  inboxPost.value = undefined
+}
+
 function navigate(destination: Page) {
   if (previewLook.value) {
     if (!window.confirm('离开对比并放弃本次编辑？点击取消可继续对比。')) return
@@ -915,12 +943,12 @@ function replaceRecord<T extends { id: number }>(rows: T[], record: T) {
 }
 
 function updateItems(rows: Garment[]) {
-  if (!authUser.value) localStorage.setItem(wardrobeKey('guest'), JSON.stringify(rows))
+  if (!authUser.value) localStorage.setItem(wardrobeKey(guestScope.value), JSON.stringify(rows))
   items.value = rows
 }
 
 function updateLooks(rows: Outfit[]) {
-  if (!authUser.value) localStorage.setItem(outfitsKey('guest'), JSON.stringify(rows))
+  if (!authUser.value) localStorage.setItem(outfitsKey(guestScope.value), JSON.stringify(rows))
   savedOutfits.value = rows
 }
 
@@ -1093,8 +1121,16 @@ function chooseWardrobePhoto(event: Event) {
           <button class="outline-button" type="button" :disabled="pending" @click="importOld">导入到我的账号</button>
         </div>
         <template v-if="!authLoading && !loadingWardrobe && (!syncError || page === 'admin' || page === 'profile' || page === 'community')">
+        <div v-if="page==='home' || (page==='community' && browseTab==='community' && !authorId) || (page==='wardrobe' && !authUser)" class="preview-bar">
+          <span>{{ authUser ? '灵感展示' : '演示衣橱' }}</span>
+          <div role="group" aria-label="展示方式">
+            <button type="button" :aria-pressed="!photoMode" @click="setPreview(false)">插画版</button>
+            <button type="button" :aria-pressed="photoMode" @click="setPreview(true)">照片预览</button>
+          </div>
+          <a v-if="photoMode" href="/inspiration/credits.html" target="_blank" rel="noopener noreferrer">图片来源 ↗</a>
+        </div>
         <div v-if="page === 'community' || (page === 'compare' && compareReturnPage === 'community')" v-show="page === 'community'">
-          <CommunityPanel @recreate="startRemake" :linked="inboxPost" @consumed="inboxPost = undefined" :key="authUser?.id ?? 0"
+          <CommunityPanel @recreate="startRemake" :linked="inboxPost" @consumed="inboxPost = undefined" :key="String(authUser?.id ?? 0) + photoMode"
             v-model:tab="browseTab" v-model:search="communitySearch" v-model:author-id="authorId"
             :user="authUser" :mine="savedOutfits" :posts="ownPosts" :community="communityOutfits" :first="firstPage"
             :paused="page === 'compare'" @cache="cachePosts" @reaction="updateReaction"
@@ -1268,7 +1304,7 @@ function chooseWardrobePhoto(event: Event) {
                 <div v-if="comparingPair && !outfit.imageUrl && outfit.garments.length" class="comparison-photo"><LookSpread :look="outfit"/></div>
                 <img v-else-if="outfit.imageUrl" class="comparison-photo" :src="outfit.imageUrl" :alt="outfit.title" />
                 <div v-else class="comparison-photo comparison-art"><div v-for="item in outfit.garments.slice(0, 3)" :key="item.id" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" compact /></div></div>
-                <div class="comparison-body"><h3>{{ outfit.title }}</h3><p class="comparison-author">{{ index === 1 && compareMode === 'custom' ? '搭配人' : '发布者' }}：{{ outfit.author }}</p><p class="comparison-description">{{ outfit.description || '这套穿搭暂无文字说明。' }}</p><dl class="comparison-facts"><div><dt>季节</dt><dd>{{ seasonLabel(outfit.season) }}</dd></div><div><dt>场景</dt><dd>{{ outfit.scene }}</dd></div><div><dt>风格</dt><dd>{{ outfit.style || '未标注' }}</dd></div><div><dt>主色调</dt><dd>{{ outfit.color ? `${outfit.color}色` : '未标注' }}</dd></div></dl><h4>衣物详情 · {{ outfit.garments.length }} 件</h4><div v-if="outfit.garments.length" class="comparison-garments"><article v-for="item in outfit.garments" :key="item.id" class="detail-garment"><div class="detail-garment-art" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" compact /></div><div><strong>{{ item.name }}</strong><p>{{ item.category }} · {{ item.color }}色 · {{ seasonLabel(item.season) }} · {{ item.style }}</p></div></article></div><p v-else class="browse-help">发布者尚未标注单件衣物。</p><button v-if="canEditLook(outfit)" class="outline-button comparison-publish" type="button" @click="editLook(outfit)">{{ outfit.ownerId ? '编辑社区发布' : '编辑穿搭' }}</button>
+                <div class="comparison-body"><h3>{{ outfit.title }}</h3><p class="comparison-author">{{ index === 1 && compareMode === 'custom' ? '搭配人' : '发布者' }}：{{ outfit.author }}</p><p class="comparison-description">{{ outfit.description || '这套穿搭暂无文字说明。' }}</p><dl class="comparison-facts"><div><dt>季节</dt><dd>{{ seasonLabel(outfit.season) }}</dd></div><div><dt>场景</dt><dd>{{ outfit.scene }}</dd></div><div><dt>风格</dt><dd>{{ outfit.style || '未标注' }}</dd></div><div><dt>主色调</dt><dd>{{ outfit.color ? `${outfit.color}色` : '未标注' }}</dd></div></dl><h4>衣物详情 · {{ outfit.garments.length }} 件</h4><div v-if="outfit.garments.length" class="comparison-garments"><article v-for="item in outfit.garments" :key="item.id" class="detail-garment"><div class="detail-garment-art" v-if="!outfit.demo || !outfit.imageUrl" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" compact /></div><div><strong>{{ item.name }}</strong><p>{{ item.category }} · {{ item.color }}色 · {{ seasonLabel(item.season) }} · {{ item.style }}</p></div></article></div><p v-else class="browse-help">发布者尚未标注单件衣物。</p><button v-if="canEditLook(outfit)" class="outline-button comparison-publish" type="button" @click="editLook(outfit)">{{ outfit.ownerId ? '编辑社区发布' : '编辑穿搭' }}</button>
                 <button v-if="!previewLook && outfit.generated && outfit.id!==-20000000000" class="outline-button comparison-publish" @click="keepLook(outfit)">{{saveLabel(outfit)}}</button>
                 <button v-if="!previewLook && index === 0 && !outfit.serverId && !outfit.demo && !outfit.generated" class="outline-button comparison-publish" type="button" :disabled="publishingId === outfit.id" @click="publishOutfit(outfit)">{{ publishingId === outfit.id ? '发布中…' : '发布到社区 →' }}</button></div>
               </template>

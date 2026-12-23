@@ -20,7 +20,7 @@ onUnmounted(() => observer.disconnect())
 <template>
   <article ref="card" class="look-card" :style="{gridRowEnd: 'span ' + span}">
     <button type="button" class="post-open" :aria-label="(personal ? '编辑穿搭：' : '查看穿搭：') + post.title" @click="$emit('open')">
-      <div v-if="post.demo" class="sample-cover" :style="{ background: post.garments[0]?.surface }">
+      <div v-if="post.demo && !post.imageUrl" class="sample-cover" :style="{ background: post.garments[0]?.surface }">
         <LookSpread :look="post" />
       </div>
       <LookCover v-else :post="post" />
