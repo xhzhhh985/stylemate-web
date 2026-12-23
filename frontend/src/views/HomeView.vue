@@ -30,6 +30,7 @@ import { AuthApiError, getMe, login, logout, register, removeAvatar, updateNickn
 import { fetchFeed, fromCommunityPost, listCommunityPosts, type CommunityPost, type FeedPage } from '../communityApi'
 import { composeLooks, recommendFromWardrobe, recommendFromWardrobeSelection, wardrobeSelectionIssue } from '../wardrobeRecommendations'
 import { demoItems, inspiration as sampleLooks } from '../demoData'
+import { stylingRequests } from '../stylingRequests'
 import { wardrobeRequest } from '../wardrobeApi'
 import { legacyData, outfitsKey, loadWardrobe, wardrobeKey } from '../wardrobeStorage'
 
@@ -697,13 +698,23 @@ async function saveDisplayName() {
 const confirmed = ref<Goal>()
 const proposal = ref<Goal>()
 const matching = ref(false)
-const pendingRank = '已按衣橱搭配 · AI 正在优化…'
+type IntentResponse = {source:string; intent?:Partial<Goal>&{valid:boolean}}
+type RankResponse = {source:string; picks:{index:number; reason:string}[]}
+const intents = stylingRequests<IntentResponse>(r => !!r.intent?.valid)
+const rankings = stylingRequests<RankResponse>(r => !!r.picks.length)
+const retryRanking = ref<(() => void) | null>(null)
+watch([items, prefs, () => authUser.value?.id], () => {
+  intents.clear()
+  rankings.clear()
+}, { deep:true })
+const pendingRank = '可先查看搭配 · AI 正在优化顺序和建议…'
 const rankLabel = ref('本地规则')
 const sorted = ref<Outfit[]>([])
 
 let generation = 0
 watch([query, mode, photoUse, photoImage, photoName, photoColor, photoSeason, photoCategory, photoStyle, selectedMatchIds, items, () => authUser.value?.id], () => {
   generation++
+  retryRanking.value = null
   matching.value = resultVisible.value = false
   confirmed.value = proposal.value = undefined
   sorted.value = []
@@ -748,6 +759,7 @@ async function runMatch(accepted?: Goal, paging=false) {
   if(!paging){seen.value=[];skipped.value=[]}
   const ticket = ++generation
   const uid = authUser.value?.id
+  retryRanking.value = null
   matching.value = true
   resultVisible.value = false
   confirmed.value = proposal.value = undefined
@@ -758,6 +770,7 @@ async function runMatch(accepted?: Goal, paging=false) {
       const issue = trial.value ? wardrobeSelectionIssue([product.value,...items.value],[0,...selectedMatchIds.value]) : wardrobeSelectionIssue(items.value, selectedMatchIds.value)
       if (issue) { matchError.value = issue; return }
     }
+    if (!items.value.length) { matchError.value = '衣橱还是空的，请先录入衣物。'; return }
     let goal = recommendationTarget.value
     if (query.value.trim()) {
       const text = query.value.trim()
@@ -765,7 +778,8 @@ async function runMatch(accepted?: Goal, paging=false) {
       const shortcut=Object.hasOwn(scenes,text) ? scenes[text] : undefined
       goal = accepted ?? (shortcut?{name:text,category:'',color:'',season:'',...shortcut}:localGoal(text, goal))
       if (!accepted && !shortcut && text && (!goal || needsConfirmation(text,goal))) {
-        const data = await wardrobeRequest<{source:string;intent?:Partial<Goal>&{valid:boolean}}>(uid,uid ? 'ai/intent' : 'ai/guest/intent','POST',{text}).catch(()=>undefined)
+        const data = await intents.get(JSON.stringify([uid,text]), () =>
+          wardrobeRequest<IntentResponse>(uid,uid ? 'ai/intent' : 'ai/guest/intent','POST',{text})).catch(()=>undefined)
         if (ticket !== generation) return
         const parsed = data?.intent
         if ((data?.source === 'qwen' || data?.source === 'zhipu') && parsed?.valid) {
@@ -797,6 +811,12 @@ async function runMatch(accepted?: Goal, paging=false) {
   } finally { if (generation === ticket) matching.value = false }
 }
 
+function cancelIntent(){
+  generation++
+  matching.value = false
+  matchError.value = '已停止等待，可修改需求或选择快捷场景。'
+}
+
 function keepBatch(){
   if (rankLabel.value === pendingRank) {
     generation++
@@ -810,19 +830,31 @@ async function rankBatch(ticket:number, uid:number|undefined, goal:Goal, candida
       ({ id, category, color, season, style }) => [id, { category, color, season, style }],
     )),
   )
-  const data = await wardrobeRequest<{source:string;picks:{index:number;reason:string}[]}>(uid,uid ? 'ai/rank' : 'ai/guest/rank','POST',{
+  const body = {
     garments,
     product:trial.value ? {category:photoCategory.value,color:photoColor.value,season:photoSeason.value,style:photoStyle.value} : undefined,
     looks:candidates.map(o=>o.garments.map(g=>g.id)), required:selectedMatchIds.value,
     target:{valid:true,category:goal.category||undefined,color:goal.color||undefined,season:goal.season||undefined,
       style:goal.style,scene:goal.scene},
-  }).catch(()=>undefined)
+  }
+  const data = await rankings.get(JSON.stringify([uid,body]), () =>
+    wardrobeRequest<RankResponse>(uid,uid ? 'ai/rank' : 'ai/guest/rank','POST',body)).catch(()=>undefined)
   if (ticket !== generation) return
   if (data?.picks.length) {
     rankLabel.value = data.source==='mock'?'模拟排序 · 非真实 AI':data?.source==='qwen'?'通义千问排序':'AI 排序'
     sorted.value = data.picks.map(p=>({...candidates[p.index]!,description:p.reason}))
     seen.value = [...new Set([...seen.value,...sorted.value.map(signature)])]
-  } else rankLabel.value = data?.source === 'local' ? '本地规则' : 'AI 暂不可用 · 本地规则'
+  } else if (data?.source === 'local') {
+    rankLabel.value = '本地规则'
+  } else {
+    rankLabel.value = data?.source === 'limited' ? 'AI 请求繁忙 · 已保留本地搭配' : 'AI 优化未完成 · 已保留本地搭配'
+    retryRanking.value = () => {
+      if (ticket !== generation) return
+      retryRanking.value = null
+      rankLabel.value = pendingRank
+      void rankBatch(ticket, uid, goal, candidates)
+    }
+  }
 }
 function keepGoal(){
   proposal.value = undefined
@@ -1098,19 +1130,25 @@ function chooseWardrobePhoto(event: Event) {
               <button class="text-button" @click="refreshBatch(undefined,true)">恢复全部</button>
             </div>
             <div class="match-feedback" v-if="matching||matchError||proposal">
-              <p role="alert">{{matching?'正在从衣橱里搭配…':matchError}}</p>
+              <template v-if="matching">
+                <p>AI 正在理解你的穿搭需求…</p>
+                <button class="outline-button" @click="cancelIntent">停止等待</button>
+              </template>
+              <p v-else role="alert">{{matchError}}</p>
               <template v-if="proposal"><strong>{{describeGoal(proposal)}}</strong>
                 <button class="primary-button" @click="runMatch(proposal)">接受以上条件</button>
                 <button class="outline-button" @click="keepGoal">保持原条件</button>
               </template>
               <button v-if="!items.length" class="primary-button" @click="showAdd=true">录入第一件衣物</button>
             </div>
-            <div v-if="resultVisible" class="results" @click.capture="keepBatch">
+            <div v-if="resultVisible" class="results">
               <div class="edit-heading"><h2><StyleIcon name="star"/>为你找到 {{sorted.length}} 套搭配</h2>
                 <span>{{ confirmed && describeGoal(confirmed) ? describeGoal(confirmed) + ' · ' : '' }}{{rankLabel}}</span>
+                <button v-if="rankLabel === pendingRank" class="outline-button" @click="keepBatch">保留当前搭配</button>
+                <button v-else-if="retryRanking" class="outline-button" @click="retryRanking()">重试 AI 优化</button>
                 <button v-if="remaining.length" class="outline-button" @click="refreshBatch()">换一批 ↻</button>
                 <span v-else>本轮搭配已看完</span>
-                <button v-if="sorted.length>1" class="outline-button" @click="comparePair"><StyleIcon name="swap"/>对比前两套</button>
+                <button v-if="sorted.length>1" class="outline-button" @click="keepBatch(); comparePair()"><StyleIcon name="swap"/>对比前两套</button>
               </div>
               <details v-if="authUser && (prefs.height || prefs.weight)" class="match-feedback fit-check" :open="fitCheck" @toggle="fitCheck=($event.target as HTMLDetailsElement).open">
                 <summary>我的试穿提示 · 仅本人可见</summary>
@@ -1118,7 +1156,7 @@ function chooseWardrobePhoto(event: Event) {
                 <p v-if="prefs.weight">体重 {{prefs.weight}} kg，{{sorted.some(o=>o.garments.some(g=>g.category==='外套'))?'试外套时穿上本套内搭，检查扣合和抬臂余量。':'对照尺码表后，再检查肩胸和腰臀活动余量。'}} 仅凭体重不能判断尺码。</p>
               </details>
               <div class="ed-grid">
-                <article v-for="(look,index) in sorted" :key="look.id">
+                <article v-for="(look,index) in sorted" :key="look.id" @click.capture="keepBatch">
                   <button class="ed-card" @click="visitLook(look)">
                     <div class="ed-cover"><small>0{{index+1}} /</small><LookSpread :look="look"/></div>
                     <h3>{{look.title}} <StyleIcon name="arrow"/></h3><p>{{look.description}}</p>
