@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { channels, cuts, routines, type Taste } from '../lookRanking'
+import { channels, inChannel, cuts, routines, type Taste } from '../lookRanking'
+import type { Outfit } from '../outfitTypes'
 import { styles } from '../styleIntent'
 
-const props = defineProps<{ photos: boolean; taste: Taste }>()
+const props = defineProps<{ samples: Outfit[]; photos: boolean; taste: Taste }>()
 const emit = defineEmits<{ save: [taste: Taste] }>()
 const cut = defineModel<string>('cut', { required: true })
 const channel = defineModel<string>('channel', { required: true })
@@ -28,7 +29,7 @@ function save() {
       <button class="configure" type="button" @click="configure">推荐偏好</button>
     </div>
     <div class="scenes">
-      <button v-for="name in Object.keys(channels).filter(c => c !== '上班' && (photos || !['国内街拍','上海街拍','北京街拍','韩系','单品拼搭'].includes(c)))" type="button" :key="name"
+      <button v-for="name in Object.keys(channels).filter(c => c !== '上班' && samples.some(p => p.demo && inChannel(p,c)))" type="button" :key="name"
         :aria-pressed="channel === name" @click="channel = channel === name ? '' : name">{{ name }}</button>
     </div>
   </div>

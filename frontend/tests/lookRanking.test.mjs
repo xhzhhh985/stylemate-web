@@ -27,28 +27,29 @@ test('相似穿搭错开，不改变原始次序；专题来源和分类齐全',
   const rows=[c,{...c,id:4},b]
   assert.deepEqual(rankLooks(rows,base).map(p=>p.id),[3,2,4])
   assert.deepEqual(rows.map(p=>p.id),[3,4,2])
-  assert.equal(photoLooks.filter(r=>channels.上海街拍.test(r.description)).length,4)
-  assert.equal(photoLooks.filter(r=>channels.韩系.test(r.description)).length,1)
   assert.equal(new Set(photoLooks.map(r=>r.cut)).size,3)
 })
 
 import {defaults, searchInspiration} from '../src/discovery.ts'
-const find = q => searchInspiration(photoLooks,q,defaults())
+const samples = [...photoLooks,...['面试','实习','答辩','上班'].map(scene=>({
+  ...photoLooks[0],scene,title:'白衬衫',description:'衬衫',season:'春',
+}))]
+const find = q => searchInspiration(samples,q,defaults())
 test('场景同义词和多条件取交集，窄场景不混入宽泛分类',()=>{
   assert.deepEqual(find('大学生穿搭'),find('校园'))
   assert.deepEqual(find('上班'),find('通勤'))
-  assert.ok(find('上班').length>5)
-  assert.ok(find('夏天上课').length>=2)
+  assert.ok(find('上班').length===3)
+  assert.ok(find('夏天上课').length===1)
   assert.ok(find('夏天上课').every(p=>p.season==='夏' && ['早八','上课','上学'].includes(p.scene)))
   assert.ok(find('实习生 衬衫').some(p=>p.scene==='实习'))
   assert.ok(find('上班').every(p=>p.scene!=='面试'))
-  assert.ok(find('北京街拍').length===3)
   assert.equal(find('实习 火星').length,0)
   assert.equal(find('春季冬季上班').length,0)
   assert.ok(find('上课').every(p=>p.scene!=='答辩'))
 })
-test('实物拼搭中的照片链接和单品一一对应',()=>{
-  const sets=find('单品拼搭')
-  assert.equal(sets.length,8)
-  for(const set of sets) assert.deepEqual(set.tags,set.garments.map(g=>g.name))
+test('只展示审核通过的封面，不从历史文件夹自动补图',()=>{
+  const approved = [2058,3728,1396,2025,3733,3619].map(id=>'/inspiration/'+id+'.webp')
+  assert.deepEqual(new Set(photoLooks.map(p=>p.imageUrl)),new Set(approved))
+  assert.ok(!Object.keys(channels).some(c=>/街拍|拼搭/.test(c)))
+  assert.equal(find('街拍').length,0)
 })

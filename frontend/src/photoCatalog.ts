@@ -22,16 +22,15 @@ function pictured(name: string, id: number, season: string, style: string): Garm
 
 const byId = new Map(photoItems.map(item => [item.id, item]))
 // Editorial styling categories for these outfits only, independent of the person wearing them.
-const menswear = new Set([5019,7101,7109,7448,5020,514,2058,3635,2098,1300,12,1317,3619])
-const neutral = new Set([6335,7100,7102,7105,7106,508,3728,3715,13,2040,1396,2109,3712,3733,3634])
-export const photoLooks: Outfit[] = looks.map(([id, title, scene, season, style, tags, keys]) => ({
+const menswear = new Set([2058,3619])
+const neutral = new Set([3728,1396])
+export const photoLooks: Outfit[] = looks.map(([id, title, scene, season, style, tags]) => ({
   id: -49_000_000_000 - id, title, scene, season, style, tags,
   cut: menswear.has(id) ? '男装' : neutral.has(id) ? '中性' : '女装',
   imageUrl: '/inspiration/' + id + '.webp',
-  description: (id >= 7100 && id < 7200 ? '单品拼搭' : [5017,5019,5020,5021].includes(id) ? '上海街拍' :
-    id === 7448 ? '韩系穿搭' : id >= 6300 ? '北京街拍' : '照片搭配') + ' · ' + tags.join('、'),
+  description: '照片搭配 · ' + tags.join('、'),
   author: 'StyleMate 精选灵感', demo: true, published: false,
-  garments: id >= 7100 && id < 7200 ? keys.map(key => ({...byId.get(key)!, season})) : tags.map((name, i) => pictured(name, -id * 10 - i, season, style)),
+  garments: tags.map((name, i) => pictured(name, -id * 10 - i, season, style)),
 }))
 
 // Only the public catalog can supply outbound search terms.

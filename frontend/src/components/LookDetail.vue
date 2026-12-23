@@ -81,7 +81,7 @@ function inspect(g: Garment) {
             <a :href="links.taobao" target="_blank" rel="noopener noreferrer">淘宝 ↗</a>
             <a :href="links.jd" target="_blank" rel="noopener noreferrer">京东 ↗</a>
           </div>
-          <h3 v-if="pieces.length">{{ links && !post.description.startsWith('单品拼搭') ? '替代单品（非原款）' : '穿搭单品' }} · {{ pieces.length }}</h3>
+          <h3 v-if="pieces.length">{{ links ? '替代单品（非原款）' : '穿搭单品' }} · {{ pieces.length }}</h3>
           <button v-for="g in pieces" :key="g.id" class="piece" type="button" :aria-pressed="item?.id === g.id" @click="inspect(g)">
             <span class="picker-thumb" :style="{background: g.surface}">
               <img v-if="g.imageUrl" class="garment-photo" :src="g.imageUrl" :alt="g.name" loading="lazy" />

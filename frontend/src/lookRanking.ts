@@ -7,8 +7,6 @@ export const channels: Record<string, RegExp> = {
   职场: /通勤|面试|办公|上班|商务|实习|校招/,
   上班: /上班|办公|通勤|实习/, 自习: /自习|图书馆/,
   早八: /上课|上学|早八/, 实习: /实习/, 面试: /面试|校招/,
-  国内街拍: /上海街拍|北京街拍/, 上海街拍: /上海街拍/, 北京街拍: /北京街拍/,
-  单品拼搭: /单品拼搭/, 韩系: /韩系穿搭/,
   约会: /约会|聚会|聚餐|咖啡|探店/,
   旅行: /旅行|出游|户外|露营|海边|度假|郊游/,
   户外: /运动|跑步|健身|骑行|打球|户外|徒步|露营/,
@@ -48,13 +46,9 @@ export function rankLooks(rows: Outfit[], context: Context) {
     const score = (preferred ? 16 : 0) + (aligned ? 9 : 0) + (fitsSeason(post.season,season) ? 25 : 0)
       + 20*fit + Math.min(15, (interests.has(style) ? 9 : 0) + recent*3)
       + Math.min(10, Math.log2(1+(post.likes || 0))*2) + 5*(1-position/rows.length)
-    const street = post.demo && inChannel(post,'国内街拍')
     const daily = post.demo && (inChannel(post,'校园') || inChannel(post,'职场'))
     const routine = taste.routine && inChannel(post,taste.routine)
-    // Offer transitional layers alongside winter looks, never override a season filter.
-    const layering = street && season === '冬' && post.season === '秋'
-    return {post,score:score + (street ? 12 : 0) + (daily ? 6 : 0)
-      + (routine ? 20 : 0) + (layering ? 12 : 0)}
+    return {post,score:score + (daily ? 6 : 0) + (routine ? 20 : 0)}
   })
   // Reduce repeated styles/scenes without mutating server order or pagination cursors.
   const result: Outfit[] = []
@@ -64,7 +58,6 @@ export function rankLooks(rows: Outfit[], context: Context) {
     choices.forEach(({post,score},i) => {
       const adjusted = score - (post.style && post.style === last?.style ? 13 : 0)
         - (post.scene && post.scene === last?.scene ? 9 : 0)
-        - (post.demo && post.description?.startsWith('单品拼搭') && last?.description?.startsWith('单品拼搭') ? 18 : 0)
       if (adjusted > high) { best = i; high = adjusted }
     })
     result.push(choices.splice(best,1)[0]!.post)

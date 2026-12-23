@@ -3,29 +3,29 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import type { Outfit } from '../outfitTypes'
 import LookSpread from './LookSpread.vue'
 import LookCover from './LookCover.vue'
-defineProps<{ post: Outfit; personal: boolean; avatar?: string | null }>()
+const props = defineProps<{ curated?: boolean; post: Outfit; personal: boolean; avatar?: string | null }>()
 defineEmits<{ open: []; author: [] }>()
 const card = ref<HTMLElement>()
 const span = ref(80)
 let observer: ResizeObserver
 onMounted(() => {
+  if (props.curated) return
   observer = new ResizeObserver(() => {
     const height = card.value?.offsetHeight
     if (height) span.value = Math.ceil((height + 18) / 4)
   })
   observer.observe(card.value!)
 })
-onUnmounted(() => observer.disconnect())
+onUnmounted(() => observer?.disconnect())
 </script>
 <template>
-  <article ref="card" class="look-card" :style="{gridRowEnd: 'span ' + span}">
+  <article ref="card" class="look-card" :class="{curated}" :style="curated ? undefined : {gridRowEnd: 'span ' + span}">
     <button type="button" class="post-open" :aria-label="(personal ? '编辑穿搭：' : '查看穿搭：') + post.title" @click="$emit('open')">
       <div v-if="post.demo && !post.imageUrl" class="sample-cover" :style="{ background: post.garments[0]?.surface }">
         <LookSpread :look="post" />
       </div>
       <LookCover v-else :post="post" />
       <span v-if="post.gallery?.length" class="photo-count">▧ {{ post.gallery.length + 1 }}</span>
-      <small v-if="post.demo && /^(上海街拍|北京街拍|韩系穿搭|单品拼搭)/.test(post.description)" class="photo-count">{{ post.description.split(' · ')[0] }}</small>
       <h2>{{ post.title }}</h2>
     </button>
     <div v-if="post.demo" class="sample-meta"><template v-if="post.cut">{{post.cut}} · </template>{{ post.season }}季 · {{ post.scene }}<template v-if="post.scene !== post.style"> · {{ post.style }}</template></div>
@@ -63,4 +63,12 @@ h2 { font-size: 15px; line-height: 1.45; margin: 10px 12px 5px; display: -webkit
   .creator { gap: 4px; font-size: 11px; }
   .author-avatar { width: 19px; height: 19px; }
 }
+
+.look-card.curated { border: none; background: transparent; box-shadow: none; }
+.curated .post-open { display: block; text-align: left; }
+.curated :deep(.look-photo) { aspect-ratio: 4/5; object-fit: cover; }
+.look-card.curated .sample-cover { aspect-ratio: 4/5; }
+.curated h2 { margin: 10px 0 4px; }
+.curated .sample-meta { margin: 0; }
+.curated:hover h2 { color: var(--accent); }
 </style>

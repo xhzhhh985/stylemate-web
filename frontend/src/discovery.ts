@@ -25,14 +25,14 @@ const topics: Record<string,string> = {
   上课:'早八', 上学:'早八', 早八:'早八', 早八人:'早八',
   职场:'职场', 上班族:'职场', 打工人:'职场', 实习生:'实习', 实习:'实习',
   面试:'面试', 校招:'面试', 通勤:'上班', 上班:'上班', 办公室:'上班', 办公:'上班',
-  图书馆:'自习', 自习:'自习', 北京:'北京街拍', 上海:'上海街拍', 国内:'国内街拍',
+  图书馆:'自习', 自习:'自习',
 }
 const terms = Object.keys(topics).sort((a,b) => b.length-a.length)
 const tokens = new RegExp('(' + [...terms,...cuts,'[春夏秋冬][季天]?','[白黑绿蓝棕灰红黄紫粉橙米]色'].join('|') + ')','g')
 export function searchInspiration(rows: Outfit[], query: string, filters: Filters) {
   const conditions = new Set<string>()
   const seasons = new Set<string>()
-  const text = query.replace(/(北京|上海|国内)街拍/g,'$1').replace(tokens, word => {
+  const text = query.replace(tokens, word => {
     if (/^[春夏秋冬]/.test(word)) {
       seasons.add(word.charAt(0))
       return ' '

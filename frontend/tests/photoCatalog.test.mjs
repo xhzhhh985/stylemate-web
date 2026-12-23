@@ -7,7 +7,7 @@ import { defaults, filterLocal } from '../src/discovery.ts'
 import { wardrobeKey, outfitsKey } from '../src/wardrobeStorage.ts'
 
 test('两套示例与游客存储互相独立', () => {
-  assert.deepEqual([demoItems.length, inspiration.length, photoItems.length, photoLooks.length], [33,24,100,41])
+  assert.deepEqual([demoItems.length, inspiration.length, photoItems.length, photoLooks.length], [33,24,100,6])
   for (const key of [wardrobeKey, outfitsKey]) assert.notEqual(key('guest'), key('guest-photos'))
   for (const look of photoLooks) {
     assert.ok(look.demo && !look.ownerId && !look.published && !look.serverId)
@@ -19,7 +19,7 @@ test('两套示例与游客存储互相独立', () => {
 test('每张 WebP 均有独立文件及出处', () => {
   const rows = [...photoLooks, ...photoItems]
   const credits = readFileSync('public/inspiration/credits.html', 'utf8')
-  assert.equal(new Set(rows.map(r=>r.imageUrl)).size, 141)
+  assert.equal(new Set(rows.map(r=>r.imageUrl)).size, 106)
   for (const row of rows) {
     const file = readFileSync('public'+row.imageUrl)
     assert.equal(file.toString('ascii',8,12),'WEBP')
@@ -28,8 +28,8 @@ test('每张 WebP 均有独立文件及出处', () => {
 })
 
 test('按照片实际衣物筛选并仅用公开示例生成外链', () => {
-  const look = photoLooks.find(p=>p.imageUrl.endsWith('/514.webp'))
-  assert.equal(filterLocal([look], '夹克', {...defaults(), color:'卡其'})[0], look)
+  const look = photoLooks.find(p=>p.imageUrl.endsWith('/2058.webp'))
+  assert.equal(filterLocal([look], '卫衣', {...defaults(), color:'蓝'})[0], look)
   assert.equal(filterLocal([look], '', {...defaults(), category:'鞋子'}).length,0)
   assert.equal(photoLinks({...look, demo:false}), undefined)
   assert.equal(photoLinks(inspiration[0]),undefined)

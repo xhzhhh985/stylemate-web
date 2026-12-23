@@ -289,12 +289,12 @@ function remove(post: Outfit) {
       <span>{{ showInspiration ? '收起 −' : '展开 +' }}</span>
     </button>
     <InspirationTools v-if="showInspiration" v-model:cut="cut" v-model:channel="channel"
-      :photos="community.some(p => p.demo && p.imageUrl)" :taste="ranking.taste" @save="updateTaste" />
+      :samples="community" :photos="community.some(p => p.demo && p.imageUrl)" :taste="ranking.taste" @save="updateTaste" />
     <p v-if="showInspiration && !examples.length" class="browse-help">暂无符合条件的灵感。
       <button class="text-button" @click="cut = channel = search = ''; filters = defaults()">重置筛选</button>
     </p>
-    <div v-if="showInspiration && examples.length" class="waterfall">
-      <LookCard v-for="post in examples" :key="post.id" :post="post" :personal="false" @open="open(post)" />
+    <div v-if="showInspiration && examples.length" class="waterfall curated">
+      <LookCard v-for="post in examples" curated :key="post.id" :post="post" :personal="false" @open="open(post)" />
     </div>
   </section>
   <LookDetail v-if="detail && !paused" :post="detail" @close="detail = undefined" @author="visit(detail.ownerId)"
@@ -335,6 +335,8 @@ function remove(post: Outfit) {
   column-gap: 18px;
   margin-top: 18px;
 }
+.waterfall.curated { grid-auto-rows: auto; row-gap: 24px; }
+@media(min-width:1281px) { .curated { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 .feed-end { text-align: center; font-size: 12px; }
 @media(max-width:1280px) { .waterfall { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media(max-width:1024px) { .waterfall { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 12px; } }

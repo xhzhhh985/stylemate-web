@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StyleMate · 穿搭灵感</title>
+<style>
+*{box-sizing:border-box}body{background:#faf8f1;color:#1a1916;margin:auto;padding:0 4vw 50px;max-width:1180px;font:15px/1.5 Arial,'Microsoft Yahei',sans-serif}
+header,nav,section,footer{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{padding:22px 0;border-bottom:2px solid}
+strong{font:italic bold 28px Arial;letter-spacing:-1.6px;margin-right:16px}b{color:#d73924}button,input,select{background:none;border:0;color:inherit;font:inherit;padding:7px 13px;cursor:pointer}input,select{border:1px solid #ccc6bb;background:#fffef9;min-width:0}input{margin-left:auto;cursor:text}
+button.active{background:#191915;color:white}nav{margin:20px 0 10px;gap:6px}
+section button{border-radius:24px;border:1px solid #dcd6ca;background:#fffef9}section button.active{background:#f9e8e1;color:#b72912;border-color:#c63521}
+footer{justify-content:space-between;margin:20px 0 12px;font-size:13px;color:#625e55}a{color:inherit}main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 22px}
+article{min-width:0}img{display:block;width:100%}main.items img{aspect-ratio:1;object-fit:contain;padding:10px;background:#f3f2ec}
+h3{font-size:16px;margin:12px 0 3px}article p{font-size:13px;color:#645d53;margin:0}
+@media(max-width:980px){main{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:720px){main{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}header,section,nav{gap:5px}header{padding:14px 0}strong{font-size:21px;margin-right:auto}input{width:100%;margin-top:10px}button,select{padding:6px 9px;font-size:13px}main{row-gap:20px}h3{font-size:14px;margin:8px 0}article p{margin:0;font-size:12px}}
+
+article a{display:block;overflow:hidden;background:#ede9df}
+main:not(.items) img{aspect-ratio:4/5;object-fit:cover}
+article:hover h3{color:#b22c18}
+header{margin-bottom:20px}
+nav{margin:0 0 12px}
+footer{padding:12px 0;border-top:1px solid #ddd6cb;margin-bottom:0}
+h3{line-height:1.45}
+section button{background:transparent}
+@media(max-width:720px){main{row-gap:20px}strong{font-size:18px}header{gap:4px}header button{padding:6px}}
+</style>
+<header><strong><b>✳</b> StyleMate</strong><button id="looks" class="active">穿搭灵感</button><button id="items">单品</button><input type="search" id="query" placeholder="搜牛仔、通勤、夏天上课…" aria-label="搜索"></header>
+<nav id="types"></nav><section id="topics"></section>
+<footer><span id="count"></span><a href="../frontend/public/inspiration/credits.html" target="_blank">摄影与许可 ↗</a></footer><main></main>
+<script>
+/*bundle*/
+const q=s=>document.querySelector(s)
+let single=false,type='',topic='',season='',style=''
+function reset(v){single=v;type=topic=season=style=q('#query').value='';render()}
+function chips(el,opts,val,change){
+ el.replaceChildren()
+ for(const opt of opts){const b=document.createElement('button');b.innerText=opt||'全部';b.className=val===opt?'active':'';b.onclick=()=>{change(val===opt?'':opt);render()};el.append(b)}
+}
+function menu(label,opts,val,change){
+ const s=document.createElement('select');s.ariaLabel=label
+ for(const o of ['',...opts])s.add(new Option(o||label,o))
+ s.value=val;s.onchange=()=>{change(s.value);render()};q('#types').append(s)
+}
+function render(){
+ q('#items').classList.toggle('active',single);q('#looks').classList.toggle('active',!single)
+ chips(q('#types'),single?['','上衣','下装','外套','连衣裙','鞋子','配饰']:['','女装','男装','中性'],type,v=>type=v)
+ menu('季节',['春','夏','秋','冬'],season,v=>season=v);menu('风格',[...new Set((single?photoItems:photoLooks).map(p=>p.style))],style,v=>style=v)
+ chips(q('#topics'),single?[]:Object.keys(channels).filter(x=>x!=='上班'&&photoLooks.some(p=>inChannel(p,x))),topic,v=>topic=v)
+
+ const query=q('#query').value.trim()
+ const data=single?photoItems.filter(p=>(!type||type===p.category)&&(!season||season===p.season||p.season==='四季')&&(!style||style===p.style)&&query.split(/ +/).every(t=>[p.name,p.color,p.style,p.category,p.season].join(' ').includes(t))).map(p=>[p.name,p.imageUrl,p.category,p.season,p.style,p.color]):
+ rankLooks(searchInspiration(photoLooks,query,{...defaults(),season,style}).filter(p=>(!type||p.cut===type)&&inChannel(p,topic)),{taste:readTaste(null),season:season||seasonNow(),items:[],history:[],favorites:[],liked:[]}).map(p=>[p.title,p.imageUrl,p.cut,p.season,p.style,p.scene])
+ q('#count').textContent=data.length?data.length+(single?' 件单品':' 套穿搭')+' · 点击图片看大图':'暂时没有匹配，试试其他筛选条件'
+ q('main').className=single?'items':''
+ q('main').innerHTML=data.map(([name,url,cut,s,st,sc])=>'<article><a target="_blank" href="../frontend/public'+url+'"><img loading="lazy" alt="'+name+'" src="../frontend/public'+url+'"></a><h3>'+name+'</h3><p>'+[sc,s==='四季'?s:s+'季',st].filter(Boolean).join(' · ')+'</p></article>').join('')
+
+}
+q('#looks').onclick=()=>reset(false);q('#items').onclick=()=>reset(true);q('#query').oninput=render;render()
+</script></html>
