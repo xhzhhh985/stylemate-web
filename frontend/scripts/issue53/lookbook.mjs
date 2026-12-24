@@ -9,6 +9,11 @@ const rows=JSON.parse(await readFile('src/approved.json','utf8'))
 const template=await readFile('scripts/issue53/lookbook.html','utf8')
 const seen=new Set()
 const images=await Promise.all(rows.map(async row=>{
+  if(row.imageUrl.startsWith('https://img.magnific.com/free-photo/')){
+    if(seen.has(row.imageUrl)||!row.chapter)throw Error('Invalid external preview')
+    seen.add(row.imageUrl)
+    return {title:row.title,chapter:row.chapter,file:row.imageUrl,src:row.imageUrl}
+  }
   const file=row.imageUrl.split('/').pop()
   if(!/^\d+\.(jpg|webp)$/.test(file)||!row.chapter)throw Error('Invalid selection')
   const bytes=await readFile('public/approved/'+file)

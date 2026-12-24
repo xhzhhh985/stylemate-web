@@ -28,10 +28,25 @@ dialog div{justify-content:space-between;margin-top:12px}
 dialog b{font-size:14px;font-weight:500}
 dialog button{font-size:22px;padding:0 8px}
 @media(max-width:720px){h1{font-size:28px}small,em{font-size:11px}nav{gap:20px;font-size:14px}header{padding:14px 0}h2{font-size:22px;margin:22px 0 16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 10px}.grid span{font-size:13px}.grid em{display:none}dialog div{gap:4px}dialog img{height:70vh}}
+@media(min-width:721px){
+ .triptych{display:grid;grid-template-columns:1fr 1fr;gap:18px 22px;margin-bottom:26px}
+ .triptych button{min-width:0;text-align:left;cursor:zoom-in}
+ .triptych button:last-child{grid-area:1/2/3/3;display:flex;flex-direction:column}
+ .triptych img{display:block;width:100%;height:auto;object-fit:contain}
+ .triptych button:last-child img{flex:1;height:0;min-height:0}
+ .triptych span{display:block;margin-top:8px}
+ .triptych em{font-size:11px;margin-right:12px}
+}
+@media(max-width:720px){
+ .triptych{display:grid;gap:16px;margin-bottom:16px}
+ .triptych button{text-align:left}
+ .triptych img{display:block;width:100%;height:auto;margin-bottom:8px}
+ .triptych em{display:none}
+}
 </style>
 <header><h1><i>✳</i> StyleMate</h1><small></small></header>
 <nav></nav><main></main><footer>StyleMate　穿搭画册<a href="#">回到顶部 ↑</a></footer>
-<dialog><img alt=""><div><button aria-label="上一张">←</button><b></b><button aria-label="下一张">→</button><button aria-label="关闭">×</button></div></dialog>
+<dialog><img referrerpolicy="no-referrer" alt=""><div><button aria-label="上一张">←</button><b></b><button aria-label="下一张">→</button><button aria-label="关闭">×</button></div></dialog>
 <script>
 const photos=/*IMAGES*/
 const q=s=>document.querySelector(s),dialog=q('dialog')
@@ -61,13 +76,24 @@ photos.forEach(({title,chapter,src},i)=>{
  }
  const section=groups.get(chapter),grid=section.querySelector('.grid')
  const b=document.createElement('button')
- b.innerHTML='<img loading="lazy" alt=""><span><em>'+num(i)+'</em></span>'
+ b.innerHTML='<img loading="lazy" referrerpolicy="no-referrer" alt=""><span><em>'+num(i)+'</em></span>'
+ b.firstChild.onerror=()=>{b.firstChild.alt='预览暂不可用，请检查网络'}
  b.firstChild.src=src
  b.lastChild.append(title)
  b.onclick=()=>show(i)
  grid.append(b)
  section.querySelector('small').textContent=grid.childElementCount+' 套'
 })
+for(const section of groups.values()){
+ const grid=section.querySelector('.grid')
+ const first=[...grid.children].slice(0,3)
+ if(first.length===3 && first.every(b=>b.firstChild.src.startsWith('https://img.magnific.com/'))){
+   const spread=document.createElement('div')
+   spread.className='triptych'
+   grid.before(spread)
+   spread.append(...first)
+ }
+}
 const chapters=[...groups.values()], nav=q('nav')
 let active=-1
 function trackChapter(){
