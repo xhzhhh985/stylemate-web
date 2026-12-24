@@ -31,6 +31,7 @@ import { fetchFeed, fromCommunityPost, listCommunityPosts, type CommunityPost, t
 import { composeLooks, recommendFromWardrobe, recommendFromWardrobeSelection, wardrobeSelectionIssue } from '../wardrobeRecommendations'
 import { demoItems, inspiration as illustrations } from '../demoData'
 import { stylingRequests } from '../stylingRequests'
+import { closetSets, highlights, shortcuts, wardrobeOrder, feedback } from '../homeTaste'
 import HomePicks from '../components/HomePicks.vue'
 import RemakePanel from '../components/RemakePanel.vue'
 import { recommendations, readTaste, seasonNow, type Taste } from '../lookRanking'
@@ -203,12 +204,14 @@ function comparePair(){
 }
 const mode=computed<Mode>(()=>photoImage.value?'photo':selectedMatchIds.value.length?'item':'text')
 const tasteKey = computed(() => 'stylemate-discovery-v1:' + (authUser.value?.id ?? 'guest'))
+const previousTaste=ref<Taste>()
 const taste = ref<Taste>(readTaste(null))
 watch(tasteKey, key => {
   try { taste.value = readTaste(localStorage.getItem(key)) }
   catch { taste.value = readTaste(null) }
 }, {immediate:true})
 function saveTaste(next: Taste) {
+  previousTaste.value=undefined
   taste.value = next
   try { localStorage.setItem(tasteKey.value, JSON.stringify(next)) }
   catch { notify('偏好仅在本次浏览中生效') }
@@ -225,42 +228,26 @@ function configureHome(next:Taste){
  pickOffset.value=0
  saveTaste(next)
 }
-const homePicks = computed(() => recommendations(sampleLooks.value, ranking.value))
+const homePicks = computed(() => recommendations(sampleLooks.value.filter(p=>!taste.value.hidden?.includes(p.id)), ranking.value))
 const recommendedSamples = computed(() => homePicks.value.map(r=>r.post))
-const homeLooks=computed<Outfit[]>(()=>{
- if(photoMode.value && !authUser.value) return recommendedSamples.value.slice(0,4)
- const collection:Outfit[]=[]
- const seen = new Set<string>()
- const add=(garments:Garment[],title:string,scene:string)=>{
-   const key=garments.map(i=>i.id).sort().join(',')
-   if(seen.has(key))return
-   seen.add(key)
-   const anchor=garments[0]!
-   collection.push({id:-30000000000-collection.length,title,scene,season:garments.find(g=>g.season!=='四季')?.season??'四季',
-    garments,style:anchor.style,color:anchor.color,author:displayName.value,published:false,generated:true,
-    description:garments.map(g=>g.name).join(' · ')})
- }
- if(!authUser.value){
-   for(const [ids,name,scene] of [
-    [[1,2,10,6,9],'周末去逛旧书店','周末出游'],[[11,12,15,13],'九点的咖啡馆','轻松日常'],
-    [[23,24,22,20],'把夕阳穿在身上','约会晚餐'],[[1,2,3,9],'沿河走一圈','周末出游']
-   ] as const){
-     const gs=ids.map(id=>items.value.find(g=>g.id===id))
-     if(gs.every((g):g is Garment=>!!g) && !wardrobeSelectionIssue(gs,gs.map(g=>g.id)))add(gs,name,scene)
-   }
- }
- for(const item of items.value.slice(0,32)){
-   if(collection.length>=4)break
-   const candidate=recommendFromWardrobeSelection(items.value,[item.id],1)[0]
-   if(candidate)add(candidate.garments,item.name+'的搭配',item.style)
- }
- const fallback=[...savedOutfits.value,...publishedOutfits(remoteOutfits.value),...recommendedSamples.value]
- return [...collection,...fallback].slice(0,4)
-})
+const wardrobeRank = computed(()=>wardrobeOrder(ranking.value,recommendedSamples.value))
+const featuredItems = computed(()=>highlights(wardrobeRank.value,ranking.value.season))
+const quickScenes = computed(()=>shortcuts(ranking.value.taste))
+const homeLooks = computed(()=>closetSets(wardrobeRank.value,ranking.value.season,displayName.value))
 const heroLook=computed(()=>recommendedSamples.value[0] ?? homeLooks.value[0])
 const extraLooks=computed(()=>page.value==='home'
-  ? homeLooks.value.filter(look=>!look.demo).slice(0,3)
-  : homeLooks.value.slice(0,3))
+  ? homeLooks.value.filter(look=>look!==heroLook.value)
+  : [...recommendedSamples.value,...homeLooks.value,...savedOutfits.value].slice(0,3))
+watch([tasteKey,photoMode],()=>{previousTaste.value=undefined})
+function rate(post:Outfit,like:boolean){
+ const previous=taste.value
+ saveTaste(feedback(previous,post,like))
+ previousTaste.value=previous
+}
+function undoRating(){
+ if(previousTaste.value)saveTaste(previousTaste.value)
+ previousTaste.value=undefined
+}
 function rememberHome(outfit:Outfit){
  if(outfit.style)saveTaste({...taste.value,views:[outfit.style,...taste.value.views].slice(0,20)})
 }
@@ -1188,7 +1175,7 @@ function chooseWardrobePhoto(event: Event) {
               <div class="kicker">{{page==='home'?'DAILY EDIT　/　穿搭手记':'STYLE LAB　/　AI 搭配'}}</div>
               <h1>今天想怎么穿<span>？</span></h1>
               <p>说说今天的安排，或从衣橱里挑一件开始。</p>
-              <StyleComposer :key="authUser?.id??0" v-model:text="query" v-model:ids="selectedMatchIds"
+              <StyleComposer :scenes="quickScenes" :key="authUser?.id??0" v-model:text="query" v-model:ids="selectedMatchIds"
                 :uid="authUser?.id" :busy="matching" :items="items" :photo="photoImage?product:undefined" :colors="colorTones"
                 :similar="photoUse==='similar'" @clear-photo="clearPhoto" @product="selectProduct" @add="importProduct" @run="submit"/>
             </div>
@@ -1200,6 +1187,7 @@ function chooseWardrobePhoto(event: Event) {
             </button>
               <div v-if="heroLook.demo" class="pick-actions">
                 <span>{{homePicks[0]?.reason}} · 可搭 {{homePicks[0]?.matches}}/{{heroLook.garments.length}} 件</span>
+                <button type="button" @click="rate(heroLook,false)">不感兴趣</button>
                 <button type="button" @click="startRemake(heroLook)">{{authUser?'用我的衣橱试搭':'用演示衣橱试搭'}} →</button>
               </div>
             </div>
@@ -1258,10 +1246,10 @@ function chooseWardrobePhoto(event: Event) {
             </div>
           </section>
           <HomePicks v-if="page==='home'&&!resultVisible&&!matching&&!matchError"
-            :key="String(authUser?.id ?? 0)+photoMode" v-model:offset="pickOffset" v-model:ready-only="readyOnly" :picks="homePicks" :taste="taste" :photos="photoMode"
+            :key="String(authUser?.id ?? 0)+photoMode" v-model:offset="pickOffset" v-model:ready-only="readyOnly" :picks="homePicks" :samples="sampleLooks" :undo="!!previousTaste" @rate="rate" @undo="undoRating" :taste="taste" :photos="photoMode"
             :guest="!authUser" :empty="!items.length" @save="configureHome" @open="visitLook" @try-on="startRemake" @more="openCollection('community')" />
           <template v-if="!resultVisible&&!matching&&!matchError && extraLooks.length">
-            <div class="edit-heading"><h2><StyleIcon name="star"/>{{page==='home'?'我的衣橱组合':'从喜欢的一套开始'}}</h2>
+            <div class="edit-heading"><h2><StyleIcon name="star"/>{{page==='home'?(authUser?'我的衣橱组合':'演示衣橱组合'):'从喜欢的一套开始'}}</h2>
               <button class="text-button" @click="openCollection('community')">更多灵感 <StyleIcon name="arrow"/></button></div>
             <div class="ed-grid">
               <button class="ed-card" v-for="(look,index) in extraLooks" :key="look.id" @click="visitLook(look)">
@@ -1272,7 +1260,7 @@ function chooseWardrobePhoto(event: Event) {
           </template>
           <template v-if="page==='home'">
           <div class="section-heading"><div><span class="eyebrow">YOUR WARDROBE</span><h2>衣橱里的新灵感</h2></div><button class="text-button" type="button" @click="navigate('wardrobe')">查看全部 <span>→</span></button></div>
-          <div v-if="items.length" class="preview-grid"><button v-for="item in items.slice(0, 4)" :key="item.id" class="preview-card" type="button" @click="useForMatch(item)"><div class="art-surface" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" /><span class="image-label">{{ item.category }}</span></div><div class="preview-info"><strong>{{ item.name }}</strong><span>{{ item.style }} · {{ item.season }}</span></div></button></div>
+          <div v-if="items.length" class="preview-grid"><button v-for="item in featuredItems" :key="item.id" class="preview-card" type="button" @click="useForMatch(item)"><div class="art-surface" :style="{ background: item.surface }"><img v-if="item.imageUrl" class="garment-photo" :src="item.imageUrl" :alt="item.name" /><GarmentArt v-else :category="item.category" :color="item.tone" /><span class="image-label">{{ item.category }}</span></div><div class="preview-info"><strong>{{ item.name }}</strong><span>{{ item.style }} · {{ item.season }}</span></div></button></div>
           <div v-else class="empty-state"><span>▦</span><h3>衣橱还是空的</h3><p>从录入第一件衣物开始，慢慢建立自己的衣橱。</p><button class="primary-button" type="button" @click="showAdd = true">录入第一件衣物</button></div>
           <p class="edition-counts">衣橱 {{items.length}} 件　/　已保存 {{savedOutfits.length}} 套　/　社区发布 {{firstPage?.total ?? 0}} 套　/　灵感示例 {{sampleLooks.length}} 套</p>
           </template>

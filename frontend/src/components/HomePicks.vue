@@ -6,8 +6,8 @@ import InspirationTools from './InspirationTools.vue'
 import LookSpread from './LookSpread.vue'
 import StyleIcon from './StyleIcon.vue'
 
-const props=defineProps<{ picks:ReturnType<typeof recommendations>; taste:Taste; photos:boolean; guest:boolean; empty:boolean }>()
-defineEmits<{save:[taste:Taste];open:[post:Outfit];tryOn:[post:Outfit];more:[]}>()
+const props=defineProps<{ samples:Outfit[]; undo:boolean; picks:ReturnType<typeof recommendations>; taste:Taste; photos:boolean; guest:boolean; empty:boolean }>()
+defineEmits<{rate:[post:Outfit,like:boolean]; undo:[]; save:[taste:Taste];open:[post:Outfit];tryOn:[post:Outfit];more:[]}>()
 const offset=defineModel<number>('offset',{required:true})
 const readyOnly=defineModel<boolean>('readyOnly',{required:true})
 const pool=computed(()=>readyOnly.value?props.picks.filter(r=>r.ready):props.picks.slice(1))
@@ -22,9 +22,10 @@ function rotate(){
 <section class="picks">
   <div class="heading">
     <h2><StyleIcon name="star"/> 为你推荐</h2>
-    <InspirationTools compact cut="" channel="" :samples="[]" :photos="photos" :taste="taste" @save="$emit('save',$event)"/>
+    <InspirationTools compact cut="" channel="" :samples="samples" :photos="photos" :taste="taste" @save="$emit('save',$event)"/>
     <button v-if="pool.length>6" class="shuffle" @click="rotate">换一批 ↻</button>
   </div>
+  <div v-if="undo" class="notice" role="status">推荐已调整 <button @click="$emit('undo')">撤销</button></div>
   <div class="options">
     <button :aria-pressed="!readyOnly" @click="readyOnly=false">全部灵感</button>
     <button :aria-pressed="readyOnly" @click="readyOnly=true">{{guest?'演示衣橱':'我的衣橱'}}能配齐</button>
@@ -37,13 +38,23 @@ function rotate(){
         <h3>{{entry.post.title}}</h3>
       </button>
       <p>{{entry.reason}}<span v-if="entry.total && !empty"> · 可搭 {{entry.matches}}/{{entry.total}} 件</span></p>
+      <div class="feedback">
+        <button v-if="entry.post.style" :aria-pressed="taste.styles.includes(entry.post.style)"
+          @click="taste.styles.includes(entry.post.style) ? $emit('save',{...taste,styles:taste.styles.filter(s=>s!==entry.post.style)}) : $emit('rate',entry.post,true)">{{taste.styles.includes(entry.post.style)?'♥ 已选':'♡ 喜欢'}}{{entry.post.style}}</button>
+        <button @click="$emit('rate',entry.post,false)">不感兴趣</button>
+      </div>
       <button class="remake" @click="$emit('tryOn',entry.post)">{{guest?'用演示衣橱试搭':'用我的衣橱试搭'}} →</button>
     </article>
   </div>
+  <p v-else-if="!readyOnly" role="status">这批灵感已经看完了，可以在推荐偏好里恢复隐藏的穿搭。</p>
   <p v-else role="status">{{empty?'衣橱还是空的，录入衣物后再来看看。':'暂时没有能配齐至少两件标注衣物的搭配。可以在全部灵感中查看缺少的单品。'}}</p>
 </section>
 </template>
 <style scoped>
+.feedback,.notice{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.feedback button{padding:5px 0}
+.feedback [aria-pressed=true],.notice button{color:#a42d19}
+.notice{margin-top:12px}
 .picks{margin:24px 0 52px;border-top:2px solid var(--ink);padding-top:22px}
 .heading,.options,h2{display:flex;align-items:center;gap:16px}
 h2{font-size:clamp(22px,2.2vw,32px);letter-spacing:-.045em;gap:9px;margin-right:auto}

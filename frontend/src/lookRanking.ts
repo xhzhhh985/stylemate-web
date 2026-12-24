@@ -21,13 +21,13 @@ export function seasonNow(month = new Date().getMonth() + 1) {
   return ['冬','春','夏','秋'][Math.floor(month % 12 / 3)]!
 }
 export const routines = ['校园','职场']
-export type Taste = { season?:string; routine?: string; cut: string; styles: string[]; views: string[] }
+export type Taste = { hidden?:number[]; less?:string[]; season?:string; routine?: string; cut: string; styles: string[]; views: string[] }
 export function readTaste(raw: string | null): Taste {
   try {
     const t = JSON.parse(raw || '{}')
     const strings = (a:unknown) => Array.isArray(a) ? a.filter(x => typeof x === 'string').slice(0,20) : []
-    return { season: seasons.includes(t.season)?t.season:'', routine: routines.includes(t.routine) ? t.routine : '', cut: cuts.includes(t.cut) ? t.cut : '', styles: strings(t.styles), views: strings(t.views) }
-  } catch { return {season:'',routine:'', cut:'', styles:[], views:[]} }
+    return { hidden: Array.isArray(t.hidden)?t.hidden.filter(Number.isSafeInteger):[], less:strings(t.less), season: seasons.includes(t.season)?t.season:'', routine: routines.includes(t.routine) ? t.routine : '', cut: cuts.includes(t.cut) ? t.cut : '', styles: strings(t.styles), views: strings(t.views) }
+  } catch { return readTaste(null) }
 }
 
 export type Context = {
@@ -48,7 +48,7 @@ export function recommendations(rows: Outfit[], context: Context) {
     const fit = (matches + (plan.score - 100*matches)/17) / (2*Math.max(1,total))
     const seasonal = fitsSeason(post.season,season)
     const recent = taste.views.filter(t => t === style).length
-    const score = (preferred ? 24 : 0) + (aligned ? 36 : 0) + (seasonal ? 25 : 0)
+    const score = (preferred ? 32 : 0) - (taste.less?.includes(style)?28:0) + (aligned ? 36 : 0) + (seasonal ? 25 : 0)
       + 28*fit + Math.min(15, (interests.has(style) ? 9 : 0) + recent*3)
       + Math.min(10, Math.log2(1+(post.likes || 0))*2) + 5*(1-position/rows.length)
     const daily = post.demo && (inChannel(post,'校园') || inChannel(post,'职场'))

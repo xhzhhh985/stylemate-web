@@ -11,6 +11,7 @@ import { categories } from '../closet'
 import { styles } from '../styleIntent'
 import { wardrobeSelectionIssue } from '../wardrobeRecommendations'
 const props = defineProps<{
+  scenes: string[]
   items: Garment[]
   uid?: number
   busy: boolean
@@ -27,7 +28,7 @@ const emit = defineEmits<{
   add: [g?: Garment]
 }>()
 const expandedScenes = ref(false)
-const scenes = ['日常通勤', '周末出游', '约会晚餐', '运动休闲']
+const allScenes = computed(()=>[...new Set([...props.scenes,...moreScenes])])
 const chosen = computed(() => props.items.filter((g) => ids.value.includes(g.id)))
 const dialog = ref<HTMLDialogElement>()
 const pane = ref<'closet' | 'photo'>('closet')
@@ -181,7 +182,7 @@ function confirmPhoto(action: 'try' | 'similar' | 'add') {
     </div>
     <div class="shortcuts">
       <button
-        v-for="s in expandedScenes ? [...scenes,...moreScenes] : scenes"
+        v-for="s in expandedScenes ? allScenes : scenes.slice(0,4)"
         :key="s"
         class="chip"
         :class="{ on: text === s }"
@@ -190,8 +191,8 @@ function confirmPhoto(action: 'try' | 'similar' | 'add') {
       >
         {{ s }}
       </button>
-      <button v-if="!expandedScenes" type="button" class="chip school" :class="{ on: text === '上学' }"
-        :disabled="busy" @click="shortcut('上学')">上学</button>
+      <button v-if="!expandedScenes" type="button" class="chip school" :class="{ on: text === scenes[4] }"
+        :disabled="busy" @click="shortcut(scenes[4]!)">{{scenes[4]}}</button>
       <button type="button" class="chip" :aria-expanded="expandedScenes" @click="expandedScenes=!expandedScenes">{{expandedScenes?'收起场景 −':'更多场景 +'}}</button>
     </div>
     <small v-if="!uid" class="privacy-hint">游客可用 AI 搭配。云端会收到需求和候选标签，只有点击「AI 识别」才会发送所选商品图。</small>
