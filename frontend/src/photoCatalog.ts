@@ -15,6 +15,12 @@ export function reviewedGuestItems(saved: Garment[]) {
   return removeUnchangedDemoItems(saved, retired)
 }
 
+export function photoWardrobe(saved: Garment[], additions: Garment[]) {
+  const existing = reviewedGuestItems(saved)
+  const ids = new Set(existing.map(g => g.id))
+  return [...additions.filter(g => !ids.has(g.id)), ...existing]
+}
+
 // Use the actual photographed pieces for search, comparison and recreation.
 // The separately licensed wardrobe examples in the detail view are substitutes.
 function pictured(name: string, id: number, season: string, style: string): Garment {

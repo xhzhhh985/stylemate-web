@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { reviewedGuestItems, selectedLooks, photoItems, photoLooks, photoLinks } from '../src/photoCatalog.ts'
+import { photoWardrobe, reviewedGuestItems, selectedLooks, photoItems, photoLooks, photoLinks } from '../src/photoCatalog.ts'
 import { demoItems, inspiration } from '../src/demoData.ts'
 import { defaults, filterLocal } from '../src/discovery.ts'
 import { wardrobeKey, outfitsKey } from '../src/wardrobeStorage.ts'
@@ -47,4 +47,13 @@ test('定稿清理旧游客样本，保留编辑和自建衣物，不恢复手�
   assert.deepEqual(reviewedGuestItems([changed]),[changed])
   assert.deepEqual(reviewedGuestItems([]),[])
   assert.deepEqual(selectedLooks([{key:8053}]),[])
+})
+
+test('本地新单品保留同编号编辑和游客自建内容，后续加载不恢复已删项', () => {
+  const sample = {...photoItems[0], id:670001}
+  const edited = {...sample, name:'我修改的上衣'}
+  const personal = {...sample, id:900001}
+  assert.deepEqual(photoWardrobe([personal], [sample]), [sample, personal])
+  assert.deepEqual(photoWardrobe([edited, personal], [sample]), [edited, personal])
+  assert.deepEqual(photoWardrobe([personal], []), [personal])
 })

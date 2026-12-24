@@ -36,3 +36,4 @@ Thumbs.db
 # Local editorial selections
 frontend/public/approved/
 frontend/src/approved.json
+frontend/src/localGoods/

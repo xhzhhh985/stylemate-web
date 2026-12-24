@@ -35,7 +35,7 @@ import { closetSets, highlights, shortcuts, wardrobeOrder, feedback } from '../h
 import HomePicks from '../components/HomePicks.vue'
 import RemakePanel from '../components/RemakePanel.vue'
 import { recommendations, readTaste, seasonNow, type Taste } from '../lookRanking'
-import { reviewedGuestItems, photoItems, photoLooks, selectedLooks, type Selection } from '../photoCatalog'
+import { photoWardrobe, photoItems, photoLooks, selectedLooks, type Selection } from '../photoCatalog'
 import { wardrobeRequest } from '../wardrobeApi'
 import { legacyData, outfitsKey, loadWardrobe, wardrobeKey } from '../wardrobeStorage'
 
@@ -49,13 +49,21 @@ try { const pref = localStorage.getItem('stylemate-preview'); if(pref) photoMode
 const sampleLooks = computed(() => photoMode.value ? photos : illustrations)
 const guestScope = computed(() => photoMode.value ? 'guest-photos' : 'guest')
 
+// Pending-rights samples are available only in the local development preview.
+const localPieces = import.meta.env.DEV
+  ? import.meta.glob<Garment[]>('../localGoods/items.json',{eager:true,import:'default'})['../localGoods/items.json'] ?? []
+  : []
+function guestItemsKey(scope:string) {
+  return wardrobeKey(scope) + (scope==='guest-photos' && localPieces.length ? ':edition67' : '')
+}
 function initialItems(scope = guestScope.value): Garment[] {
   if (scope === 'guest-photos') {
     try {
-      const data = JSON.parse(localStorage.getItem(wardrobeKey(scope)) ?? 'null')
-      if (Array.isArray(data)) return reviewedGuestItems(data)
+      const current = localStorage.getItem(guestItemsKey(scope))
+      const saved = JSON.parse(current ?? localStorage.getItem(wardrobeKey(scope)) ?? 'null')
+      if (Array.isArray(saved)) return photoWardrobe(saved, current === null ? localPieces : [])
     } catch { /* use the built-in catalog */ }
-    return photoItems
+    return [...localPieces, ...photoItems]
   }
   try { return loadWardrobe(scope, localStorage) }
   catch { return scope === 'guest' ? demoItems : [] }
@@ -971,7 +979,7 @@ function replaceRecord<T extends { id: number }>(rows: T[], record: T) {
 }
 
 function updateItems(rows: Garment[]) {
-  if (!authUser.value) localStorage.setItem(wardrobeKey(guestScope.value), JSON.stringify(rows))
+  if (!authUser.value) localStorage.setItem(guestItemsKey(guestScope.value), JSON.stringify(rows))
   items.value = rows
 }
 

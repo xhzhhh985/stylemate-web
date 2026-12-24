@@ -9,7 +9,7 @@ const pieces = computed(() => {
 })
 </script>
 <template>
-  <div class="spread" :class="{ 'photo-grid': !look.imageUrl && pieces.some(g => g.imageUrl?.startsWith('/inspiration/')) }">
+  <div class="spread" :class="{ 'photo-grid': !look.imageUrl && pieces.some(g => g.imageUrl?.startsWith('/inspiration/') || g.imageUrl?.startsWith('/src/localGoods/')) }">
     <img v-if="look.imageUrl" :src="look.imageUrl" :alt="look.title" loading="lazy" />
     <template v-else>
       <div v-for="g in pieces" :key="g.category" class="part" :class="'p' + g.category">
