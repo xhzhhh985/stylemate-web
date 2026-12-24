@@ -1,8 +1,10 @@
 review=(()=>{
  const batch=all.some(id=>data[id][8]==='previous')
  const categories=[...new Set(all.map(id=>data[id][10]).filter(Boolean))]
- const key=categories.length?'stylemate.selection.59':batch?'stylemate.selection.56':'stylemate.selection.55'
+ const round=all.some(id=>id.startsWith('mag-'))
+ const key=round?'stylemate.selection.63':categories.length?'stylemate.selection.59':batch?'stylemate.selection.56':'stylemate.selection.55'
  const ids=batch?[...all.filter(id=>data[id][8]==='new'),...all.filter(id=>data[id][8]==='previous')]:[...all.filter(id=>data[id][7]),...all.filter(id=>!data[id][7])]
+ if(round) ids.sort((a,b)=>data[a][11]-data[b][11])
  let marks={},locked=false,saved=true
  try{
    const state=JSON.parse(localStorage.getItem(key)||'{}')
@@ -17,7 +19,7 @@ review=(()=>{
  dlg.querySelector('div').after(document.createElement('aside'))
  const kept=()=>ids.filter(id=>marks[id]==='keep')
  const status=id=>marks[id]
- let filter='keep',source=batch?'new':'all'
+ let filter='keep',source=batch&&!round?'new':'all'
  function save(){
    try{localStorage.setItem(key,JSON.stringify({marks,locked}));saved=true}
    catch{saved=false}
@@ -44,6 +46,7 @@ review=(()=>{
    if(!locked){
      const [a,b]=bar.querySelectorAll('select')
      for(const name of categories)a.add(new Option(name,name))
+     if(round){a.options[1].text='Magnific 新图';a.options[2].text='原画册'}
      a.value=source;b.value=filter
      a.onchange=()=>{source=a.value;render();scrollTo(0,0)}
      b.onchange=()=>{filter=b.value;render();scrollTo(0,0)}
@@ -65,7 +68,7 @@ review=(()=>{
    const rows=ids.map(id=>({id,title:data[id][0],type:data[id][2],file:data[id][7],source:data[id][3],status:status(id)}))
    const content=JSON.stringify({locked,images:locked?rows.filter(r=>r.status==='keep'):rows},null,2)
    const a=document.createElement('a')
-   a.download=categories.length?(locked?'StyleMate-59-定稿.json':'StyleMate-59-进度.json'):batch?(locked?'StyleMate-56-定稿.json':'StyleMate-56-进度.json'):locked?'StyleMate-定稿.json':'StyleMate-审核进度.json'
+   a.download=round?(locked?'StyleMate-63-定稿.json':'StyleMate-63-进度.json'):categories.length?(locked?'StyleMate-59-定稿.json':'StyleMate-59-进度.json'):batch?(locked?'StyleMate-56-定稿.json':'StyleMate-56-进度.json'):locked?'StyleMate-定稿.json':'StyleMate-审核进度.json'
    a.href=URL.createObjectURL(new Blob([content],{type:'application/json'}))
    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }

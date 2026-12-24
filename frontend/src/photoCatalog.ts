@@ -53,22 +53,16 @@ export function selectedLooks(rows:Selection[]):Outfit[]{
   })
 }
 
-// Only the public catalog can supply outbound search terms.
+// Only catalog entries supply credits and alternatives.
 const catalog = new Map(photoLooks.map(look => [look.id, look]))
-export function photoLinks(post: Outfit, index = 0) {
+export function photoLinks(post: Outfit) {
   const look = post.demo && catalog.get(post.id)
   if (!look || !look.tags?.length) return
-  const item = look.tags[index] ?? look.tags[0]!
-  const keyword = encodeURIComponent(item)
   const id = -look.id - 49_000_000_000
   const alternatives = looks.find(row => row[0] === id)?.[6].map(key => byId.get(key)!) ??
     look.garments.flatMap(g => photoItems.filter(p => p.category===g.category && p.color===g.color).slice(0,1))
   return {
     credits: sources.get(look.id) ?? '/inspiration/credits.html#p' + id,
-    notes: 'https://www.xiaohongshu.com/search_result?keyword=' +
-      encodeURIComponent([item, look.scene, '穿搭'].join(' ')),
-    taobao: 'https://s.taobao.com/search?q=' + keyword,
-    jd: 'https://search.jd.com/Search?keyword=' + keyword + '&enc=utf-8',
-    item, alternatives,
+    alternatives,
   }
 }

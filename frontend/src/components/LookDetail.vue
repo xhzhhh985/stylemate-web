@@ -6,8 +6,7 @@ import LookCover from './LookCover.vue'
 import GarmentArt from './GarmentArt.vue'
 
 const props = defineProps<{ post: Outfit }>()
-const selectedTag = ref(0)
-const links = computed(() => photoLinks(props.post, selectedTag.value))
+const links = computed(() => photoLinks(props.post))
 const pieces = computed(() => links.value?.alternatives ?? props.post.garments)
 const emit = defineEmits<{ close: []; author: []; tag: [value: string]; compare: [] }>()
 const dialog = ref<HTMLDialogElement>()
@@ -22,7 +21,7 @@ const photos = computed(() => [props.post.imageUrl, ...(props.post.gallery ?? []
 function step(delta: number) {
   if (photos.value.length > 1) index.value = (index.value + delta + photos.value.length) % photos.value.length
 }
-const tags = computed(() => [...new Set([...(links.value ? [] : props.post.tags ?? []), props.post.scene, props.post.season, props.post.style, props.post.color]
+const tags = computed(() => [...new Set([...(props.post.tags ?? []), props.post.scene, props.post.season, props.post.style, props.post.color]
   .filter((value): value is string => !!value))])
 const overflow = document.documentElement.style.overflow
 onMounted(() => {
@@ -73,13 +72,6 @@ function inspect(g: Garment) {
           </div>
           <div v-if="links" class="find-look">
             <a :href="links.credits" target="_blank" rel="noopener noreferrer">图片来源 ↗</a>
-            <p>选择单品，去平台找相似款</p>
-            <div class="search-pieces">
-              <button v-for="(tag, i) in post.tags" :key="tag" type="button" :aria-pressed="i === selectedTag" @click="selectedTag = i">{{ tag }}</button>
-            </div>
-            <a :href="links.notes" target="_blank" rel="noopener noreferrer">小红书穿搭 ↗</a>
-            <a :href="links.taobao" target="_blank" rel="noopener noreferrer">淘宝 ↗</a>
-            <a :href="links.jd" target="_blank" rel="noopener noreferrer">京东 ↗</a>
           </div>
           <h3 v-if="pieces.length">{{ links ? '替代单品（非原款）' : '穿搭单品' }} · {{ pieces.length }}</h3>
           <button v-for="g in pieces" :key="g.id" class="piece" type="button" :aria-pressed="item?.id === g.id" @click="inspect(g)">
@@ -98,13 +90,9 @@ function inspect(g: Garment) {
   </dialog>
 </template>
 <style scoped>
-.search-pieces { display:flex; flex-wrap:wrap; gap:5px; }
-.search-pieces button { padding:6px 8px; border:1px solid var(--ink); }
-.search-pieces button[aria-pressed=true] { color:var(--panel); background:var(--ink); }
 .find-look { margin: 14px 0; font-size: 13px; }
 .find-look a { display:inline-block; padding: 7px 0; margin-right:14px; color:var(--ink); text-underline-offset:4px; }
 .find-look a:hover { color:var(--accent); }
-.find-look p { margin:6px 0 0; }
 .slides { display: flex; align-items: center; background: var(--panel); border: 1px solid; gap: 8px; font-size: 12px; position: absolute; bottom: 12px; }
 .slides button { font-size: 18px; padding: 6px 12px; }
 dialog { width: min(1000px,94vw); max-width: none; max-height: none; border: 0; padding: 0; background: var(--panel); color: var(--ink); overscroll-behavior: contain; }

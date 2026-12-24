@@ -27,14 +27,13 @@ test('每张 WebP 均有独立文件及出处', () => {
   }
 })
 
-test('按照片实际衣物筛选并仅用公开示例生成外链', () => {
+test('按照片实际衣物筛选，公开示例只提供来源和替代单品', () => {
   const look = photoLooks.find(p=>p.imageUrl.endsWith('/2058.webp'))
   assert.equal(filterLocal([look], '卫衣', {...defaults(), color:'蓝'})[0], look)
   assert.equal(filterLocal([look], '', {...defaults(), category:'鞋子'}).length,0)
   assert.equal(photoLinks({...look, demo:false}), undefined)
   assert.equal(photoLinks(inspiration[0]),undefined)
-  const links = photoLinks({...look,tags:['私人文字']},1)
-  assert.equal(new URL(links.jd).searchParams.get('keyword'),look.tags[1])
-  assert.equal(new URL(links.taobao).searchParams.get('q'),look.tags[1])
-  assert.ok(new URL(links.notes).searchParams.get('keyword').includes(look.tags[1]))
+  const links = photoLinks({...look,tags:['私人文字']})
+  assert.deepEqual(Object.keys(links).sort(),['alternatives','credits'])
+  assert.equal(links.credits,'/inspiration/credits.html#p2058')
 })
