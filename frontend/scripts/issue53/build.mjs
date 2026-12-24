@@ -4,6 +4,8 @@ process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const data=JSON.parse(await readFile('catalog.json','utf8'))
 const credits=await readFile('../../public/inspiration/credits.html','utf8')
 for(const [id,r] of Object.entries(data)){
+ r[0]=r[0].replace('去答辩','').replace('通勤装','套装')
+ if(r[2]==='穿搭' && Number(id)<8000) r[1]=r[1].split(' · ').slice(1).join(' · ')
  if(id.startsWith('r')) continue
  if(!r[3]){
  const line=credits.split('\n').find(x=>x.includes('id="p'+id+'"'))
@@ -16,4 +18,4 @@ for(const [id,r] of Object.entries(data)){
  r[4]='data:image/webp;base64,'+(await readFile(path)).toString('base64')
 }
 await mkdir('../../../.local-run',{recursive:true})
-await writeFile('../../../.local-run/StyleMate-53.html',(await readFile('issue.html','utf8')).replace('/*CATALOG*/',()=>JSON.stringify(data).replaceAll('<','\\u003c')))
+await writeFile('../../../.local-run/StyleMate-54.html',(await readFile('issue.html','utf8')).replace('/*CATALOG*/',()=>JSON.stringify(data).replaceAll('<','\\u003c')))
