@@ -1,0 +1,19 @@
+import {readFile,writeFile,mkdir} from 'node:fs/promises'
+import {fileURLToPath} from 'node:url'
+process.chdir(fileURLToPath(new URL('.',import.meta.url)))
+const data=JSON.parse(await readFile('catalog.json','utf8'))
+const credits=await readFile('../../public/inspiration/credits.html','utf8')
+for(const [id,r] of Object.entries(data)){
+ if(id.startsWith('r')) continue
+ if(!r[3]){
+ const line=credits.split('\n').find(x=>x.includes('id="p'+id+'"'))
+ const links=[...line.matchAll(/href="([^"]+)"/g)]
+ r[3]=links[0][1].replaceAll('&amp;','&')
+ r[5]=line.replace(/.*?<\/b> · /,'').split('<br>')[0]+' · '+line.split('</a>').at(-2).split('>').pop()
+ r[6]=links[1]?.[1]||''
+ }
+ const path=(+id>=8000?'':'../../public/inspiration/')+id+'.webp'
+ r[4]='data:image/webp;base64,'+(await readFile(path)).toString('base64')
+}
+await mkdir('../../../.local-run',{recursive:true})
+await writeFile('../../../.local-run/StyleMate-53.html',(await readFile('issue.html','utf8')).replace('/*CATALOG*/',()=>JSON.stringify(data).replaceAll('<','\\u003c')))

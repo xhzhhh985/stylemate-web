@@ -1,0 +1,65 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StyleMate 53 · 从早八到下班后</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#f8f6ef;color:#1d1d19;max-width:1280px;padding:0 4vw 50px;font:16px/1.6 system-ui}header,nav,footer,.line,form{display:flex;align-items:center;gap:18px;flex-wrap:wrap}header{justify-content:space-between;padding:18px 0;border-bottom:2px solid}strong{font:italic bold 38px Georgia;letter-spacing:-2px}b,em,.active{color:#bb351f}button,a,input,select{color:inherit;font:inherit;cursor:pointer}button{background:none;border:none;padding:0}button:hover,a:hover{color:#bc3923}nav{font-size:14px}nav button{border-bottom:2px solid transparent}nav .active{border-color:currentColor}small,.num,footer{font:600 12px/1.5 monospace;letter-spacing:1px}article{margin:36px 0 60px}section{display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:5%;margin-bottom:54px}h1,h2,h3,p,figure{margin:0}h1,h2{font-family:Georgia,'Songti SC',SimSun,serif;font-weight:bold;letter-spacing:-.05em;line-height:1.14}h1{font-size:clamp(52px,6vw,90px);margin:24px 0}h2{font-size:clamp(34px,4vw,58px)}h3{font-size:21px}p{color:#54544e;line-height:1.95;max-width:32em;margin:16px 0}figure{min-width:0}figure button{display:block;width:100%;background:#edeae2;cursor:zoom-in}img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}section img{aspect-ratio:1/1.07;object-position:50% 35%}figcaption{font-size:13px;margin:9px 0;display:flex;justify-content:space-between;gap:6px;align-items:baseline;flex-wrap:wrap}figcaption span{color:#787368;font-size:12px}.line{border-top:1px solid;padding:18px 0;margin-top:36px;justify-content:space-between}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.row img,.wide img,.item img{aspect-ratio:auto;object-fit:contain}.item img{aspect-ratio:1;background:white}.wide{margin:20px 0}.go{background:#ba3722;color:white;padding:12px 20px;font-weight:600;margin-top:15px}.go:hover{color:white;background:#191916}footer{border-top:2px solid;padding-top:20px;justify-content:space-between}form{margin:20px 0}input,select{padding:9px;background:transparent;border:1px solid #aaa;min-width:0}input{flex:1}dialog{border:0;padding:14px;max-width:95vw;background:#f8f6ef}dialog::backdrop{background:#161511de}dialog img{height:70vh;max-width:85vw;aspect-ratio:auto;object-fit:contain}dialog div{max-width:76vw;font-size:13px}dialog button{padding:10px}.note{font-size:13px}.num{color:#b73420}.mini{display:grid;grid-template-columns:1fr 1fr;gap:25px;margin-top:30px;border-top:1px solid;padding-top:15px}.mini button{text-align:left}.mini b{display:block}figure.off button{display:none}.off{padding:12px;background:#ebe8df}.off figcaption:before{content:'原图暂不可用 · 请查看来源';color:#a83220}
+@media(max-width:730px){header,nav,form{gap:12px}nav{width:100%;justify-content:space-between}strong{font-size:32px}article{margin:18px 0}section{display:flex;flex-direction:column;align-items:stretch;margin-bottom:24px}section img{aspect-ratio:1/1;object-position:50% 15%}h1{font-size:46px;margin:12px 0}p{font-size:15px;margin:10px 0}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.row{gap:12px}.mini{margin-top:20px}footer{gap:9px}.grid.trio figure:first-child{grid-column:1/-1}.trio figure:first-child img{aspect-ratio:1/1}.line{margin-top:24px}input{width:100%;flex-basis:100%}}
+</style>
+<header><strong><b>✳</b> StyleMate</strong><nav></nav><small>VOL. 53　/　城市日常</small></header>
+<main></main><footer></footer><dialog><img alt=""><div></div><button onclick="step(-1)">← 上一张</button><button onclick="step(1)">下一张 →</button><button onclick="dlg.close()">关闭 ×</button></dialog>
+<script>
+const data=/*CATALOG*/,pages=['封面','早八','实习','下班后','往期图库'],q=s=>document.querySelector(s),dlg=q('dialog')
+let page=0,idx=0,visible=[]
+function pic(id){
+ const [title,tag,type,link]=data[id]
+ return '<figure class="'+(type==='单品'?'item':'')+'"><button data-id="'+id+'" aria-label="'+title+'"><img referrerpolicy="no-referrer" alt="'+title+'" loading="lazy"></button><figcaption>'+title+'<span>'+tag+'　<a rel="noreferrer" target="_blank" href="'+link+'">出处 ↗</a></span></figcaption></figure>'
+}
+const grid=(ids,style='grid')=>'<div class="'+style+'">'+ids.map(pic).join('')+'</div>'
+const line=(n,t)=>'<div class="line"><h3>'+t+'</h3><small>'+n+'</small></div>'
+function mount(){
+ visible=[...document.querySelectorAll('[data-id]')].map(b=>b.dataset.id)
+ document.querySelectorAll('[data-id]').forEach((b,i)=>{
+ let img=b.firstChild
+ img.onerror=()=>b.parentNode.classList.add('off')
+ img.src=data[b.dataset.id][4]
+ b.onclick=()=>{idx=i;step(0);dlg.showModal()}
+ })
+}
+function step(n){
+ idx=(idx+n+visible.length)%visible.length
+ const [title,tag,,link,url,by,license]=data[visible[idx]]
+ const img=dlg.querySelector('img')
+ img.hidden=false;img.onerror=()=>{img.hidden=true}
+ img.alt=title;img.src=url
+ dlg.querySelector('div').innerHTML=(idx+1)+' / '+visible.length+'　'+title+' · '+(by||tag)+'　<a target="_blank" rel="noreferrer" href="'+link+'">原始来源 ↗</a>'+(license?'　<a href="'+license+'" target="_blank" rel="noreferrer">许可</a>':'')
+}
+const stories=[
+()=>'<section>'+pic(8038)+'<div><small>THE EVERYDAY ISSUE　/　01</small><h1>从早八<br>到下班<em>后。</em></h1><p>一件白 T，三种日程。早上套上牛仔夹克，下午换件有领外套，傍晚再拿上那件宽松衬衫。</p><button class="go" onclick="go(1)">开始阅读　→</button><div class="mini"><button onclick="go(2)"><b>02　实习第一周</b>深浅之间的分寸</button><button onclick="go(3)"><b>03　下班以后</b>换双鞋去散步</button></div></div></section>'+line('ARCHIVE 49','重读第 49 期')+grid([3728,2058,3619],'grid trio')+'<button class="go" onclick="go(4)">翻阅全部 60 套穿搭与 100 件单品 →</button>',
+()=>'<section>'+pic(8053)+'<div><small>01　/　08:00　CAMPUS</small><h1>早八的<br>蓝与白。</h1><p>穿牛仔夹克去上课，把白 T 的下摆留出两指宽。背上双肩包，牛仔蓝、白色和黑色就够了。</p></div></section>'+grid([8002,8066],'row')+line('01 — A','空调教室里，多带一层')+grid(['r23','r24','r21'],'grid trio')+'<p>薄背心可以套在长袖外面。要在教室坐一整天，就把短裤换成宽松直筒裤。</p>'+grid(['r9','r11','r13'])+grid(['r1','r2'],'row'),
+()=>'<section>'+pic(1396)+'<div><small>02　/　09:30　OFFICE</small><h1>实习的<br>第一周。</h1><p>先看办公室里大家怎么穿。需要见客户时，深色长裤配有领外套更稳妥。普通工作日，换件薄针织也很自然。</p></div></section>'+line('02 — A','从浅灰到藏蓝')+grid(['r22','r7','r6'],'grid trio')+grid(['r26','r27'],'wide')+line('02 — B','白色内搭的三个选择')+grid(['r10','r12','r15'])+'<p>白夹克适合冷气足的办公室。圆领短袖可以单穿，也可以藏在衬衫里，只露出一圈领口。</p>'+grid(['r18','r25'],'wide'),
+()=>'<section>'+pic(8440)+'<div><small>03　/　18:30　OFF DUTY</small><h1>走两站，<br>再回家。</h1><p>傍晚把衬衫扣子解开，露出浅色内搭。工作日的黑裤子继续穿，把皮鞋换成轻便的帆布鞋。</p></div></section>'+grid(['r17','r0'],'row')+line('03 — A','运动单品，少量混搭')+grid(['r5','r3','r28'],'wide')+grid(['r14','r16'])+line('03 — B','从鞋柜挑一双')+grid([9031,9003,9091,9052,9058,9056,9076,9013])
+]
+function archive(){
+ q('main').innerHTML='<article><small>ARCHIVE　/　049 + 053</small><h2>往期图库</h2><form onsubmit="return false"><input type="search" aria-label="搜索" placeholder="搜索牛仔、通勤、白色…"><select aria-label="来源"><option>第 49 期</option><option>本期新增</option><option>全部期数</option></select><select aria-label="类别"><option>穿搭</option><option>单品</option><option>全部类别</option></select></form><div id="results"></div></article>'
+ const [source,type]=document.querySelectorAll('select')
+ function update(){
+ const archiveOrder=["514","3735","508","2058","3728","3635","68","2098","1620","527","114","1300","3746","2035","3715","23","515","13","2040","573","1396","1735","12","3650","57","14","1317","1730","662","510","24","58","3612","33","2039","32","3628","54","59","1352","2318","2109","2308","2025","2026","2301","3712","3733","3619","3693","3643","3694","3722","3726","3638","2","3684","3700","3604","3634","802","257","259","282","1048","1081","1672","1680","1778","1779","1783","1790","1791","1794","1800","1761","3655","3656","3672","311","335","338","339","340","341","342","363","880","893","894","1096","1602","1604","1615","1636","1637","1721","1722","3600","1608","1744","1746","1755","1089","3744","3729","3734","3740","800","807","279","289","392","411","1002","1011","1075","1082","1650","1660","1667","1668","1691","1692","1695","2060","803","822","827","836","838","839","842","851","2919","2928","2936","2939","2945","2970","2974","2997","855","863","864","868","921","924","927","931","943","944","948","3019","3027","3037","3046","3084","3092","3087"]
+ const keys=archiveOrder.concat(Object.keys(data).filter(id=>!archiveOrder.includes(id))).filter(id=>{
+ const old=Number(id)<8000
+ return (source.selectedIndex===2||old===(source.selectedIndex===0))&&(type.selectedIndex===2||data[id][2]===type.value)&&q('input').value.trim().split(/\s+/).every(t=>data[id].slice(0,3).join(' ').toLowerCase().includes(t.toLowerCase()))
+ })
+ q('#results').innerHTML=line(keys.length+' 张',keys.length?'选片索引':'暂无匹配，试试其他关键词')+grid(keys)
+ mount()
+ }
+ q('form').oninput=update;update()
+}
+function go(n){
+ page=n
+ q('nav').innerHTML=pages.map((s,i)=>'<button class="'+(i===n?'active':'')+'" onclick="go('+i+')">'+s+'</button>').join('')
+ if(n===4)archive()
+ else{q('main').innerHTML='<article>'+stories[n]()+'</article>';mount()}
+ q('footer').innerHTML='<button onclick="go('+Math.max(0,n-1)+')">← '+pages[Math.max(0,n-1)]+'</button><span>STYLEMATE　/　0'+(n+1)+'</span><button onclick="go('+((n+1)%5)+')">'+pages[(n+1)%5]+' →</button><p class="note">本地选片样刊 · 品牌图联网显示，点击出处查看原文。单品与人物造型分别选取，仅供搭配参考。独立摄影已转为 WebP，点开图片查看署名及许可。</p>'
+ scrollTo(0,0)
+}
+document.onkeydown=e=>{if(e.target.matches('input,select'))return;const d=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;if(d)dlg.open?step(d):go((page+d+5)%5)}
+dlg.onclick=e=>{if(e.target===dlg)dlg.close()}
+go(0)
+</script></html>
