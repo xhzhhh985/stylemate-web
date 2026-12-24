@@ -3,6 +3,7 @@ import {importLibrary} from './import.mjs'
 const library=process.argv[2] && resolve(process.argv[2])
 import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
+const previous=process.argv[3] && resolve(process.argv[3])
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const data=JSON.parse(await readFile('catalog.json','utf8'))
 const credits=await readFile('../../public/inspiration/credits.html','utf8')
@@ -21,9 +22,31 @@ for(const [id,r] of Object.entries(data)){
  r[4]='data:image/webp;base64,'+(await readFile(path)).toString('base64')
 }
 await mkdir('../../../.local-run',{recursive:true})
-if(library) await importLibrary(library,data)
+if(library) await importLibrary(library,data,!!previous)
+if(previous){
+ const selection=JSON.parse(await readFile(previous,'utf8'))
+ if(!selection.locked || !selection.images.length) throw Error('需要已确认的定稿')
+ const keep=new Set()
+ for(const {id,status,type} of selection.images){
+   if(status!=='keep'||data[id]?.[2]!==type||keep.has(id))throw Error('无法核对定稿 '+id)
+   keep.add(id)
+ }
+ for(const [id,row] of Object.entries(data)){
+   if(keep.has(id)){
+     row[8]='previous'
+     if(id.startsWith('r')){
+       const img=await readFile('../../../.local-run/selected/'+id+'.jpg').catch(()=>null)
+       if(img) row[4]='data:image/jpeg;base64,'+img.toString('base64')
+     }
+   }else if(row[7]?.startsWith('一整套套装/')){
+     row[8]='new'
+     if(/05_咖色学院风平铺|09_米白卫衣长裙围巾/.test(row[7]))row[9]='有水印'
+   }else delete data[id]
+ }
+ console.log('定稿',keep.size,'合计',Object.keys(data).length)
+}
 const review=library?await readFile('review.js','utf8'):''
-const filename=library?'StyleMate-55.html':'StyleMate-54.html'
+const filename=previous?'StyleMate-56.html':library?'StyleMate-55.html':'StyleMate-54.html'
 await writeFile('../../../.local-run/'+filename,(await readFile('issue.html','utf8'))
  .replace('/*CATALOG*/',()=>JSON.stringify(data).replaceAll('<','\\u003c'))
  .replace('/*REVIEW*/',()=>review))

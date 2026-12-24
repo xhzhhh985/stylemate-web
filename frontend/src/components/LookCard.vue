@@ -28,8 +28,8 @@ onUnmounted(() => observer?.disconnect())
       <span v-if="post.gallery?.length" class="photo-count">▧ {{ post.gallery.length + 1 }}</span>
       <h2>{{ post.title }}</h2>
     </button>
-    <div v-if="post.demo" class="sample-meta"><template v-if="post.cut">{{post.cut}} · </template>{{ post.season }}季 · {{ post.scene }}<template v-if="post.scene !== post.style"> · {{ post.style }}</template></div>
-    <div v-else class="byline">
+    <div v-if="post.demo && !curated" class="sample-meta"><template v-if="post.cut">{{post.cut}} · </template>{{ post.season }}季 · {{ post.scene }}<template v-if="post.scene !== post.style"> · {{ post.style }}</template></div>
+    <div v-else-if="!post.demo" class="byline">
       <button type="button" class="creator" :disabled="!post.ownerId" @click="$emit('author')">
         <span class="author-avatar"><img v-if="avatar" :src="avatar" loading="lazy" alt="" /><span v-else>{{ post.author[0] }}</span></span>
         <span>{{ post.author }}</span>

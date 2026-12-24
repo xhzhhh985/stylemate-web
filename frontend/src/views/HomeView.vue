@@ -32,16 +32,18 @@ import { composeLooks, recommendFromWardrobe, recommendFromWardrobeSelection, wa
 import { demoItems, inspiration as illustrations } from '../demoData'
 import { stylingRequests } from '../stylingRequests'
 import { rankLooks, readTaste, seasonNow, type Taste } from '../lookRanking'
-import { photoItems, photoLooks } from '../photoCatalog'
+import { photoItems, photoLooks, selectedLooks, type Selection } from '../photoCatalog'
 import { wardrobeRequest } from '../wardrobeApi'
 import { legacyData, outfitsKey, loadWardrobe, wardrobeKey } from '../wardrobeStorage'
 
 type Page = 'home' | 'wardrobe' | 'match' | 'community' | 'profile' | 'compare' | 'admin'
 type Mode = 'item' | 'text' | 'photo'
 
-const photoMode = ref(false)
-try { photoMode.value = localStorage.getItem('stylemate-preview') === 'photos' } catch { /* session only */ }
-const sampleLooks = computed(() => photoMode.value ? photoLooks : illustrations)
+const selection=import.meta.glob<Selection[]>('../approved.json',{ eager:true, import:'default' })['../approved.json']
+const photos=selection?.length ? selectedLooks(selection) : photoLooks
+const photoMode = ref(!!selection?.length)
+try { const pref = localStorage.getItem('stylemate-preview'); if(pref) photoMode.value = pref === 'photos' } catch { /* session only */ }
+const sampleLooks = computed(() => photoMode.value ? photos : illustrations)
 const guestScope = computed(() => photoMode.value ? 'guest-photos' : 'guest')
 
 function initialItems(scope = guestScope.value): Garment[] {

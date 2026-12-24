@@ -1,10 +1,11 @@
 review=(()=>{
- const key='stylemate.selection.55'
- const ids=[...all.filter(id=>data[id][7]),...all.filter(id=>!data[id][7])]
- let marks={},locked=false,saved=true
+ const batch=all.some(id=>data[id][8]==='previous')
+ const key=batch?'stylemate.selection.56':'stylemate.selection.55'
+ const ids=batch?[...all.filter(id=>data[id][8]==='new'),...all.filter(id=>data[id][8]==='previous')]:[...all.filter(id=>data[id][7]),...all.filter(id=>!data[id][7])]
+ let marks=Object.fromEntries(ids.filter(id=>data[id][8]==='previous').map(id=>[id,'keep'])),locked=false,saved=true
  try{
    const state=JSON.parse(localStorage.getItem(key)||'{}')
-   marks=state.marks||{}
+   marks=state.marks||marks
    locked=!!state.locked&&ids.some(id=>marks[id]==='keep')
  }catch{saved=false}
  const bar=document.createElement('div')
@@ -13,7 +14,7 @@ review=(()=>{
  dlg.querySelector('div').after(document.createElement('aside'))
  const kept=()=>ids.filter(id=>marks[id]==='keep')
  const status=id=>marks[id]||'pending'
- let filter='all',source='all'
+ let filter='all',source=batch?'new':'all'
  function save(){
    try{localStorage.setItem(key,JSON.stringify({marks,locked}));saved=true}
    catch{saved=false}
@@ -21,7 +22,7 @@ review=(()=>{
  function list(){
    document.body.classList.toggle('reviewing',!locked)
    if(locked)return kept()
-   return ids.filter(id=>(source==='all'||!!data[id][7]===(source==='local'))&&
+   return ids.filter(id=>(source==='all'||(batch?data[id][8]===source:!!data[id][7]===(source==='local')))&&
      (filter==='all'||status(id)===filter))
  }
  function controls(id){
@@ -34,9 +35,9 @@ review=(()=>{
  function update(){
 
    const n=kept().length,d=ids.filter(id=>marks[id]==='drop').length
-   bar.innerHTML=(locked?'':'<select aria-label="素材来源"><option value="all">全部图库</option><option value="local">新增图库</option><option value="old">原有图库</option></select>'+
+   bar.innerHTML=(locked?'':'<select aria-label="素材来源"><option value="all">全部图库</option>'+(batch?'<option value="new">本轮新增</option><option value="previous">上轮定稿</option>':'<option value="local">新增图库</option><option value="old">原有图库</option>')+'</select>'+
      '<select aria-label="审核状态"><option value="all">全部状态</option><option value="pending">待审核</option><option value="keep">已保留</option><option value="drop">已删除</option></select>')+
-     '<summary>'+(locked?'已定稿 '+n+' 张':'共 '+ids.length+' · 待审 '+(ids.length-n-d)+' · 保留 '+n+' · 已删除 '+d)+'</summary>'+
+     '<summary>'+(locked?'已定稿 '+n+' 张':(batch?'本轮待审 '+ids.filter(id=>data[id][8]==='new'&&status(id)==='pending').length+' · ':'')+'共 '+ids.length+(batch?'':' · 待审 '+(ids.length-n-d))+' · 保留 '+n+' · 已删除 '+d)+'</summary>'+
      (saved?'':'<b>浏览器无法保存，请导出清单</b>')+
      '<button id="export">导出清单</button><button class="go">'+(locked?'继续审核':'最终确定')+'</button>'
    if(!locked){
@@ -63,7 +64,7 @@ review=(()=>{
    const rows=ids.map(id=>({id,title:data[id][0],type:data[id][2],file:data[id][7],source:data[id][3],status:status(id)}))
    const content=JSON.stringify({locked,images:locked?rows.filter(r=>r.status==='keep'):rows},null,2)
    const a=document.createElement('a')
-   a.download=locked?'StyleMate-定稿.json':'StyleMate-审核进度.json'
+   a.download=batch?(locked?'StyleMate-56-定稿.json':'StyleMate-56-进度.json'):locked?'StyleMate-定稿.json':'StyleMate-审核进度.json'
    a.href=URL.createObjectURL(new Blob([content],{type:'application/json'}))
    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }

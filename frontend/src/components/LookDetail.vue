@@ -72,7 +72,7 @@ function inspect(g: Garment) {
             <button v-for="tag in tags" :key="tag" @click="emit('tag', tag)">#{{ tag }}</button>
           </div>
           <div v-if="links" class="find-look">
-            <a :href="links.credits" target="_blank" rel="noopener noreferrer">摄影与许可 ↗</a>
+            <a :href="links.credits" target="_blank" rel="noopener noreferrer">图片来源 ↗</a>
             <p>选择单品，去平台找相似款</p>
             <div class="search-pieces">
               <button v-for="(tag, i) in post.tags" :key="tag" type="button" :aria-pressed="i === selectedTag" @click="selectedTag = i">{{ tag }}</button>

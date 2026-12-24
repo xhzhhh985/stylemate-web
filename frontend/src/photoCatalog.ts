@@ -33,6 +33,26 @@ export const photoLooks: Outfit[] = looks.map(([id, title, scene, season, style,
   garments: tags.map((name, i) => pictured(name, -id * 10 - i, season, style)),
 }))
 
+export type Selection = Pick<Outfit,'title'|'scene'|'season'|'style'|'cut'> & {
+  key:number; tags:string[]; imageUrl:string; source:string
+}
+const sources = new Map<number,string>()
+export function selectedLooks(rows:Selection[]):Outfit[]{
+  return rows.map(({key, title, scene, season, style, tags, imageUrl, source, cut})=>{
+    const id = -49_000_000_000 - key
+    const original=photoLooks.find(look=>look.id===id)
+    if(original) return original
+    const look:Outfit={
+      id,title,scene,season,style,tags,cut,imageUrl,
+      description:tags.join('、'), author:'StyleMate 精选灵感',demo:true,published:false,
+      garments:tags.map((name,i)=>pictured(name,-key*10-i,season,style||'休闲')),
+    }
+    catalog.set(id,look)
+    if(/^https?:\/\//.test(source)) sources.set(id,source)
+    return look
+  })
+}
+
 // Only the public catalog can supply outbound search terms.
 const catalog = new Map(photoLooks.map(look => [look.id, look]))
 export function photoLinks(post: Outfit, index = 0) {
@@ -41,9 +61,10 @@ export function photoLinks(post: Outfit, index = 0) {
   const item = look.tags[index] ?? look.tags[0]!
   const keyword = encodeURIComponent(item)
   const id = -look.id - 49_000_000_000
-  const alternatives = looks.find(row => row[0] === id)![6].map(key => byId.get(key)!)
+  const alternatives = looks.find(row => row[0] === id)?.[6].map(key => byId.get(key)!) ??
+    look.garments.flatMap(g => photoItems.filter(p => p.category===g.category && p.color===g.color).slice(0,1))
   return {
-    credits: '/inspiration/credits.html#p' + id,
+    credits: sources.get(look.id) ?? '/inspiration/credits.html#p' + id,
     notes: 'https://www.xiaohongshu.com/search_result?keyword=' +
       encodeURIComponent([item, look.scene, '穿搭'].join(' ')),
     taobao: 'https://s.taobao.com/search?q=' + keyword,

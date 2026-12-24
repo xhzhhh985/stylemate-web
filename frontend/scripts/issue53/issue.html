@@ -38,12 +38,12 @@ dialog aside{display:inline-block}
 <header><strong><b>✳</b> StyleMate</strong><nav></nav><input type="search" placeholder="搜索" aria-label="搜索当前图库"></header>
 <main></main><footer></footer><dialog><img alt=""><div></div><button onclick="step(-1)">← 上一张</button><button onclick="step(1)">下一张 →</button><button onclick="dlg.close()">关闭 ×</button></dialog>
 <script>
-const data=/*CATALOG*/,pages=['穿搭','单品'],q=s=>document.querySelector(s),dlg=q('dialog')
+const data=/*CATALOG*/,pages=['穿搭','单品'].filter(type=>Object.values(data).some(r=>r[2]===type)),q=s=>document.querySelector(s),dlg=q('dialog')
 let page=0,idx=0,visible=[]
 let review=null
 function pic(id){
  const [title,,type]=data[id]
- return '<figure class="'+(type==='单品'?'item':'')+'"><button data-id="'+id+'" aria-label="'+title+'"><img referrerpolicy="no-referrer" alt="'+title+'" loading="lazy"></button><figcaption>'+title+'</figcaption>'+(review?review.controls(id):'')+'</figure>'
+ return '<figure class="'+(type==='单品'?'item':'')+'"><button data-id="'+id+'" aria-label="'+title+'"><img referrerpolicy="no-referrer" alt="'+title+'" loading="lazy"></button><figcaption>'+title+(data[id][9]?' <em>有水印</em>':'')+'</figcaption>'+(review?review.controls(id):'')+'</figure>'
 }
 const grid=(ids,style='grid')=>'<div class="'+style+'">'+ids.map(pic).join('')+'</div>'
 const line=(n,t)=>'<div class="line"><h3>'+t+'</h3><small>'+n+'</small></div>'
@@ -69,12 +69,12 @@ function step(n){
  const img=dlg.querySelector('img')
  img.hidden=false;img.onerror=()=>{img.hidden=true}
  img.alt=title;img.referrerPolicy='no-referrer';img.src=url
- dlg.querySelector('div').innerHTML=(idx+1)+' / '+visible.length+'　'+title+' · '+(by||tag)+(link?'　<a target="_blank" rel="noreferrer" href="'+link+'">原始来源 ↗</a>':'')+(license?'　<a href="'+license+'" target="_blank" rel="noreferrer">许可</a>':'')
+ dlg.querySelector('div').innerHTML=(idx+1)+' / '+visible.length+'　'+title+' · '+(by||tag)+(data[visible[idx]][9]?' · 有水印':'')+(link?'　<a target="_blank" rel="noreferrer" href="'+link+'">原始来源 ↗</a>':'')+(license?'　<a href="'+license+'" target="_blank" rel="noreferrer">许可</a>':'')
 }
 
 const order=[8038,8053,3728,2058,3619,'r21','r22','r23','r24',8002,8440,'r18','r26','r27','r28','r17','r0','r5','r6','r7','r1','r2','r3','r25',8066,1396,3733].map(String)
 const archive=["514","3735","508","2058","3728","3635","68","2098","1620","527","114","1300","3746","2035","3715","23","515","13","2040","573","1396","1735","12","3650","57","14","1317","1730","662","510","24","58","3612","33","2039","32","3628","54","59","1352","2318","2109","2308","2025","2026","2301","3712","3733","3619","3693","3643","3694","3722","3726","3638","2","3684","3700","3604","3634","802","257","259","282","1048","1081","1672","1680","1778","1779","1783","1790","1791","1794","1800","1761","3655","3656","3672","311","335","338","339","340","341","342","363","880","893","894","1096","1602","1604","1615","1636","1637","1721","1722","3600","1608","1744","1746","1755","1089","3744","3729","3734","3740","800","807","279","289","392","411","1002","1011","1075","1082","1650","1660","1667","1668","1691","1692","1695","2060","803","822","827","836","838","839","842","851","2919","2928","2936","2939","2945","2970","2974","2997","855","863","864","868","921","924","927","931","943","944","948","3019","3027","3037","3046","3084","3092","3087"]
-const all=[...new Set([...order,...Object.keys(data).filter(id=>!archive.includes(id)),...archive])]
+const all=[...new Set([...order,...Object.keys(data).filter(id=>!archive.includes(id)),...archive])].filter(id=>data[id])
 function render(){
  const terms=q('input').value.trim().toLowerCase().split(/\s+/)
  const ids=(review?review.list():all).filter(id=>data[id][2]===pages[page]&&terms.every(t=>data[id].slice(0,3).join(' ').toLowerCase().includes(t)))
