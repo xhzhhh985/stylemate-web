@@ -1,11 +1,19 @@
+import { selectedPieces, selectedOutfits } from './photoSelection.ts'
+import { removeUnchangedDemoItems } from './demoData.ts'
 import { tones } from './labels.ts'
 import { looks, pieces } from './photoData.ts'
 import type { Garment, Outfit } from './outfitTypes'
 
-export const photoItems: Garment[] = pieces.map(([id, name, category, color, season, style]) => ({
+const originals: Garment[] = pieces.map(([id, name, category, color, season, style]) => ({
   id, name, category, color, season, style,
   tone: tones[color]!, surface: '#f0eee9', imageUrl: '/inspiration/' + id + '.webp',
 }))
+
+export const photoItems = originals.filter(item => selectedPieces.has(item.id))
+const retired = originals.filter(item => !selectedPieces.has(item.id))
+export function reviewedGuestItems(saved: Garment[]) {
+  return removeUnchangedDemoItems(saved, retired)
+}
 
 // Use the actual photographed pieces for search, comparison and recreation.
 // The separately licensed wardrobe examples in the detail view are substitutes.
@@ -38,10 +46,10 @@ export type Selection = Pick<Outfit,'title'|'scene'|'season'|'style'|'cut'> & {
 }
 const sources = new Map<number,string>()
 export function selectedLooks(rows:Selection[]):Outfit[]{
-  return rows.map(({key, title, scene, season, style, tags, imageUrl, source, cut})=>{
+  return rows.filter(row => selectedOutfits.has(row.key)).map(({key, title, scene, season, style, tags, imageUrl, source, cut})=>{
     const id = -49_000_000_000 - key
     const original=photoLooks.find(look=>look.id===id)
-    if(original) return original
+    if(original) return {...original,imageUrl,title}
     const look:Outfit={
       id,title,scene,season,style,tags,cut,imageUrl,
       description:tags.join('、'), author:'StyleMate 精选灵感',demo:true,published:false,
@@ -59,7 +67,7 @@ export function photoLinks(post: Outfit) {
   const look = post.demo && catalog.get(post.id)
   if (!look || !look.tags?.length) return
   const id = -look.id - 49_000_000_000
-  const alternatives = looks.find(row => row[0] === id)?.[6].map(key => byId.get(key)!) ??
+  const alternatives = looks.find(row => row[0] === id)?.[6].flatMap(key => byId.get(key) ?? []) ??
     look.garments.flatMap(g => photoItems.filter(p => p.category===g.category && p.color===g.color).slice(0,1))
   return {
     credits: sources.get(look.id) ?? '/inspiration/credits.html#p' + id,

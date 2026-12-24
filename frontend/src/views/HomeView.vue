@@ -35,7 +35,7 @@ import { closetSets, highlights, shortcuts, wardrobeOrder, feedback } from '../h
 import HomePicks from '../components/HomePicks.vue'
 import RemakePanel from '../components/RemakePanel.vue'
 import { recommendations, readTaste, seasonNow, type Taste } from '../lookRanking'
-import { photoItems, photoLooks, selectedLooks, type Selection } from '../photoCatalog'
+import { reviewedGuestItems, photoItems, photoLooks, selectedLooks, type Selection } from '../photoCatalog'
 import { wardrobeRequest } from '../wardrobeApi'
 import { legacyData, outfitsKey, loadWardrobe, wardrobeKey } from '../wardrobeStorage'
 
@@ -53,7 +53,7 @@ function initialItems(scope = guestScope.value): Garment[] {
   if (scope === 'guest-photos') {
     try {
       const data = JSON.parse(localStorage.getItem(wardrobeKey(scope)) ?? 'null')
-      if (Array.isArray(data)) return data
+      if (Array.isArray(data)) return reviewedGuestItems(data)
     } catch { /* use the built-in catalog */ }
     return photoItems
   }
