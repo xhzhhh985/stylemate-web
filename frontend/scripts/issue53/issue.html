@@ -22,15 +22,28 @@ input{width:21vw;font-size:14px}
 figcaption{font-size:13px}
 .row.land{grid-template-columns:1fr}
 }
+#review{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;padding:12px 0;border-bottom:1px solid #cbc6b9;background:#f8f6ef;position:sticky;top:calc(2px + 36px + 60.8px);z-index:1}
+#review select{padding:5px}
+#review summary{margin-right:auto}
+#review .go{margin:0;padding:7px 15px}
+.actions{display:flex;gap:8px;font-size:14px}
+.actions button{padding:5px 12px;background:transparent;border:1px solid #cac4b6;cursor:pointer;display:block}
+.actions .yes{background:#243d31;color:white}
+.actions .no{background:#ab331c;color:white}
+figure:has(.no) img{opacity:.38}
+body.reviewing figure img,figure:has([data-id^="local-"]) img{object-fit:contain;object-position:center}
+dialog aside{display:inline-block}
+@media(max-width:730px){#review{position:static;gap:7px;font-size:13px}.actions button{padding:5px}dialog img{height:58vh}dialog button{padding:6px}}
 </style>
 <header><strong><b>✳</b> StyleMate</strong><nav></nav><input type="search" placeholder="搜索" aria-label="搜索当前图库"></header>
 <main></main><footer></footer><dialog><img alt=""><div></div><button onclick="step(-1)">← 上一张</button><button onclick="step(1)">下一张 →</button><button onclick="dlg.close()">关闭 ×</button></dialog>
 <script>
 const data=/*CATALOG*/,pages=['穿搭','单品'],q=s=>document.querySelector(s),dlg=q('dialog')
 let page=0,idx=0,visible=[]
+let review=null
 function pic(id){
  const [title,,type]=data[id]
- return '<figure class="'+(type==='单品'?'item':'')+'"><button data-id="'+id+'" aria-label="'+title+'"><img referrerpolicy="no-referrer" alt="'+title+'" loading="lazy"></button><figcaption>'+title+'</figcaption></figure>'
+ return '<figure class="'+(type==='单品'?'item':'')+'"><button data-id="'+id+'" aria-label="'+title+'"><img referrerpolicy="no-referrer" alt="'+title+'" loading="lazy"></button><figcaption>'+title+'</figcaption>'+(review?review.controls(id):'')+'</figure>'
 }
 const grid=(ids,style='grid')=>'<div class="'+style+'">'+ids.map(pic).join('')+'</div>'
 const line=(n,t)=>'<div class="line"><h3>'+t+'</h3><small>'+n+'</small></div>'
@@ -43,7 +56,7 @@ function mount(){
  card.classList.add('off')
  const a=document.createElement('a')
  a.href=data[b.dataset.id][3];a.target='_blank';a.rel='noreferrer';a.textContent='查看来源 ↗'
- card.lastChild.append(a)
+ if(data[b.dataset.id][3])card.querySelector('figcaption').append(a)
 }
  img.src=data[b.dataset.id][4]
  b.onclick=()=>{idx=i;step(0);dlg.showModal()}
@@ -52,10 +65,11 @@ function mount(){
 function step(n){
  idx=(idx+n+visible.length)%visible.length
  const [title,tag,,link,url,by,license]=data[visible[idx]]
+ if(review)dlg.querySelector('aside').innerHTML=review.controls(visible[idx])
  const img=dlg.querySelector('img')
  img.hidden=false;img.onerror=()=>{img.hidden=true}
- img.alt=title;img.src=url
- dlg.querySelector('div').innerHTML=(idx+1)+' / '+visible.length+'　'+title+' · '+(by||tag)+'　<a target="_blank" rel="noreferrer" href="'+link+'">原始来源 ↗</a>'+(license?'　<a href="'+license+'" target="_blank" rel="noreferrer">许可</a>':'')
+ img.alt=title;img.referrerPolicy='no-referrer';img.src=url
+ dlg.querySelector('div').innerHTML=(idx+1)+' / '+visible.length+'　'+title+' · '+(by||tag)+(link?'　<a target="_blank" rel="noreferrer" href="'+link+'">原始来源 ↗</a>':'')+(license?'　<a href="'+license+'" target="_blank" rel="noreferrer">许可</a>':'')
 }
 
 const order=[8038,8053,3728,2058,3619,'r21','r22','r23','r24',8002,8440,'r18','r26','r27','r28','r17','r0','r5','r6','r7','r1','r2','r3','r25',8066,1396,3733].map(String)
@@ -63,8 +77,8 @@ const archive=["514","3735","508","2058","3728","3635","68","2098","1620","527",
 const all=[...new Set([...order,...Object.keys(data).filter(id=>!archive.includes(id)),...archive])]
 function render(){
  const terms=q('input').value.trim().toLowerCase().split(/\s+/)
- const ids=all.filter(id=>data[id][2]===pages[page]&&terms.every(t=>data[id].slice(0,3).join(' ').toLowerCase().includes(t)))
- const featured=!page&&!q('input').value.trim()
+ const ids=(review?review.list():all).filter(id=>data[id][2]===pages[page]&&terms.every(t=>data[id].slice(0,3).join(' ').toLowerCase().includes(t)))
+ const featured=(!review||(!document.body.classList.contains("reviewing")&&ids.length>=24))&&!page&&!q('input').value.trim()
  let body=''
  if(featured){
    body=grid(ids.slice(0,2),'row')+grid(ids.slice(2,5),'grid trio')+
@@ -77,6 +91,7 @@ function render(){
  q('main').innerHTML='<article>'+(ids.length?body:'没有找到匹配的图片')+'</article>'
  q('footer').innerHTML='<span>'+ids.length+' 张</span><button onclick="scrollTo(0,0)">回到顶部 ↑</button>'
  mount()
+ review?.update()
 }
 function go(n){
  page=n
@@ -88,5 +103,6 @@ function go(n){
 q('input').oninput=()=>{render();scrollTo(0,0)}
 document.onkeydown=e=>{if(!dlg.open)return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)}
 dlg.onclick=e=>{if(e.target===dlg)dlg.close()}
+/*REVIEW*/
 go(0)
 </script></html>

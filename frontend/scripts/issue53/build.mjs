@@ -1,3 +1,6 @@
+import {resolve} from 'node:path'
+import {importLibrary} from './import.mjs'
+const library=process.argv[2] && resolve(process.argv[2])
 import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
@@ -18,4 +21,9 @@ for(const [id,r] of Object.entries(data)){
  r[4]='data:image/webp;base64,'+(await readFile(path)).toString('base64')
 }
 await mkdir('../../../.local-run',{recursive:true})
-await writeFile('../../../.local-run/StyleMate-54.html',(await readFile('issue.html','utf8')).replace('/*CATALOG*/',()=>JSON.stringify(data).replaceAll('<','\\u003c')))
+if(library) await importLibrary(library,data)
+const review=library?await readFile('review.js','utf8'):''
+const filename=library?'StyleMate-55.html':'StyleMate-54.html'
+await writeFile('../../../.local-run/'+filename,(await readFile('issue.html','utf8'))
+ .replace('/*CATALOG*/',()=>JSON.stringify(data).replaceAll('<','\\u003c'))
+ .replace('/*REVIEW*/',()=>review))
