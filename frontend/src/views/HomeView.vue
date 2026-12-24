@@ -1147,6 +1147,7 @@ function chooseWardrobePhoto(event: Event) {
             <button type="button" :aria-pressed="!photoMode" @click="setPreview(false)">插画版</button>
             <button type="button" :aria-pressed="photoMode" @click="setPreview(true)">照片预览</button>
           </div>
+          <a v-if="selection?.length && photoMode" href="/approved/index.html" target="_blank" rel="noopener noreferrer">完整画册 · {{ selection.length }} 套 ↗</a>
           <a v-if="photoMode" href="/inspiration/credits.html" target="_blank" rel="noopener noreferrer">图片来源 ↗</a>
         </div>
         <div v-if="page === 'community' || (page === 'compare' && compareReturnPage === 'community')" v-show="page === 'community'">

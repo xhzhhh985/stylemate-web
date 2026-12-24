@@ -66,7 +66,7 @@ h2 { font-size: 15px; line-height: 1.45; margin: 10px 12px 5px; display: -webkit
 
 .look-card.curated { border: none; background: transparent; box-shadow: none; }
 .curated .post-open { display: block; text-align: left; }
-.curated :deep(.look-photo) { aspect-ratio: 4/5; object-fit: cover; }
+.curated :deep(.look-photo) { aspect-ratio: 4/5; object-fit: contain; }
 .look-card.curated .sample-cover { aspect-ratio: 4/5; }
 .curated h2 { margin: 10px 0 4px; }
 .curated .sample-meta { margin: 0; }

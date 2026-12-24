@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StyleMate · 穿搭画册</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:0 4vw 80px;max-width:1380px;background:#f9f7f1;color:#201e1a;font:15px/1.5 system-ui}
+header,nav,h2,footer,dialog div{display:flex;align-items:center;gap:20px}
+header,footer{justify-content:space-between;padding:20px 0;border-bottom:2px solid}
+h1{font:italic bold 42px Georgia;letter-spacing:-2px;margin:0}
+i,em,a:hover,button:hover{color:#c8331a}i{font-style:normal}
+small,em{font:13px monospace;letter-spacing:.08em}
+nav{position:sticky;top:0;z-index:1;background:#f9f7f1;overflow:auto;white-space:nowrap;padding:14px 0;border-bottom:1px solid #ccc7bb;gap:30px}
+button,a{color:inherit;font:inherit;background:none;cursor:pointer;border:none;text-decoration:none;padding:0}
+section{scroll-margin-top:58px;margin-bottom:60px}
+h2{font:600 30px Georgia,'Songti SC',serif;margin:30px 0 22px;gap:14px}
+h2 small{margin-left:auto;color:#6a675e}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 20px;align-items:start}
+.grid button{text-align:left;cursor:zoom-in}
+.grid img{display:block;width:100%;height:auto;background:#edeae3}
+.grid span{display:block;margin-top:9px}
+.grid em{font-size:11px;margin-right:12px}
+footer{border-top:1px solid;border-bottom:none}
+dialog{border:none;background:#f9f7f1;padding:14px;max-width:96vw}
+dialog::backdrop{background:#111d}
+dialog img{display:block;width:min(85vw,900px);height:78vh;object-fit:contain}
+dialog div{justify-content:space-between;margin-top:12px}
+dialog b{font-size:14px;font-weight:500}
+dialog button{font-size:22px;padding:0 8px}
+@media(max-width:720px){h1{font-size:28px}small,em{font-size:11px}nav{gap:20px;font-size:14px}header{padding:14px 0}h2{font-size:22px;margin:22px 0 16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 10px}.grid span{font-size:13px}.grid em{display:none}dialog div{gap:4px}dialog img{height:70vh}}
+</style>
+<header><h1><i>✳</i> StyleMate</h1><small></small></header>
+<nav></nav><main></main><footer>StyleMate　穿搭画册<a href="#">回到顶部 ↑</a></footer>
+<dialog><img alt=""><div><button aria-label="上一张">←</button><b></b><button aria-label="下一张">→</button><button aria-label="关闭">×</button></div></dialog>
+<script>
+const photos=/*IMAGES*/
+const q=s=>document.querySelector(s),dialog=q('dialog')
+const num=i=>String(i+1).padStart(2,'0')
+q('header small').textContent='LOOKBOOK  /  '+photos.length+' 套'
+const groups=new Map()
+let index=0
+function show(i){
+ index=(i+photos.length)%photos.length
+ const p=photos[index]
+ q('dialog img').src=p.src
+ q('dialog img').alt=p.title
+ q('dialog b').textContent=num(index)+' / '+photos.length+'　'+p.title
+ if(!dialog.open)dialog.showModal()
+}
+photos.forEach(({title,chapter,src},i)=>{
+ if(!groups.has(chapter)){
+  const a=document.createElement('a'),section=document.createElement('section')
+  section.id='part'+groups.size
+  a.href='#'+section.id
+  a.textContent=chapter
+  q('nav').append(a)
+  section.innerHTML='<h2><em>'+num(groups.size)+'</em><span></span><small></small></h2><div class="grid"></div>'
+  section.querySelector('span').textContent=chapter
+  q('main').append(section)
+  groups.set(chapter,section)
+ }
+ const section=groups.get(chapter),grid=section.querySelector('.grid')
+ const b=document.createElement('button')
+ b.innerHTML='<img loading="lazy" alt=""><span><em>'+num(i)+'</em></span>'
+ b.firstChild.src=src
+ b.lastChild.append(title)
+ b.onclick=()=>show(i)
+ grid.append(b)
+ section.querySelector('small').textContent=grid.childElementCount+' 套'
+})
+const [prev,next,closeButton]=dialog.querySelectorAll('button')
+prev.onclick=()=>show(index-1)
+next.onclick=()=>show(index+1)
+closeButton.onclick=()=>dialog.close()
+dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
+dialog.onkeydown=e=>{if(e.key==='ArrowRight')show(index+1);if(e.key==='ArrowLeft')show(index-1)}
+</script></html>

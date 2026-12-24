@@ -12,10 +12,10 @@ export const photoItems: Garment[] = pieces.map(([id, name, category, color, sea
 function pictured(name: string, id: number, season: string, style: string): Garment {
   const category = /连衣裙|吊带长裙/.test(name) ? '连衣裙'
     : /鞋|靴/.test(name) ? '鞋子'
-    : /包|帽|带$|围巾|丝巾|发箍|手套|袜/.test(name) && name !== '黑色吊带' ? '配饰'
+    : /包|帽|帽子|带$|围巾|丝巾|发箍|手套|袜/.test(name) && name !== '黑色吊带' ? '配饰'
     : /裤|裙/.test(name) ? '下装'
-    : /外套|西装|夹克|大衣|羽绒|马甲|皮衣|开衫|风衣/.test(name) ? '外套' : '上衣'
-  const color = name.startsWith('卡其') ? '卡其' : name.match(/[白黑灰绿黄棕粉米蓝红橙紫]/)?.[0] ??
+    : /外套|西装|夹克|大衣|羽绒|马甲|皮衣|开衫|风衣|斗篷|棉服/.test(name) ? '外套' : '上衣'
+  const color = name.startsWith('卡其') ? '卡其' : /^(咖|驼)/.test(name) ? '棕' : name.startsWith('藏青') ? '藏青' : name.match(/[白黑灰绿黄棕粉米蓝红橙紫]/)?.[0] ??
     (/浅色|裸色|丝巾|运动鞋/.test(name) ? '米' : /牛仔/.test(name) ? '蓝' : /豹纹/.test(name) ? '棕' : '黑')
   return { name, id, category, color, season, style, tone: tones[color]!, surface: '#f0eee9' }
 }

@@ -16,3 +16,7 @@
 在仓库根目录执行 `node frontend/scripts/issue53/build.mjs "../穿搭图片素材库" "上轮定稿.json"`。生成 .local-run/StyleMate-56.html，沿用上一轮保留项，默认入选，只追加「一整套套装」下的子目录图片。旧外链可用 .local-run/selected/编号.jpg 本地副本。默认仅展示新增项，最终确定时合并两轮未删除的图片。请在同一浏览器和路径继续操作。
 
 网站可选读入 frontend/src/approved.json（Selection 数组），图片在 frontend/public/approved/。这两处本地内容不进入 Git 或 Docker。未配置时使用原有六套照片，访客单品和私人衣橱保持独立。
+
+## 第 58 期完整画册
+
+为本地 approved.json 每条记录添加 chapter 分组名并按阅读顺序排列。从仓库根目录运行 `node frontend/scripts/issue53/lookbook.mjs`，在前端构建前生成 public/approved/index.html，并输出可离线查看的 .local-run/StyleMate-58.html。两份文件均只在本地使用。
