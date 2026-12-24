@@ -1,6 +1,7 @@
 review=(()=>{
  const batch=all.some(id=>data[id][8]==='previous')
- const key=batch?'stylemate.selection.56':'stylemate.selection.55'
+ const categories=[...new Set(all.map(id=>data[id][10]).filter(Boolean))]
+ const key=categories.length?'stylemate.selection.59':batch?'stylemate.selection.56':'stylemate.selection.55'
  const ids=batch?[...all.filter(id=>data[id][8]==='new'),...all.filter(id=>data[id][8]==='previous')]:[...all.filter(id=>data[id][7]),...all.filter(id=>!data[id][7])]
  let marks={},locked=false,saved=true
  try{
@@ -24,7 +25,7 @@ review=(()=>{
  function list(){
    document.body.classList.toggle('reviewing',!locked)
    if(locked)return kept()
-   return ids.filter(id=>(source==='all'||(batch?data[id][8]===source:!!data[id][7]===(source==='local')))&&
+   return ids.filter(id=>(source==='all'||data[id][10]===source||(batch?data[id][8]===source:!!data[id][7]===(source==='local')))&&
      status(id)===filter)
  }
  function controls(id){
@@ -42,6 +43,7 @@ review=(()=>{
      '<button id="export">导出清单</button><button class="go">'+(locked?'继续审核':'最终确定')+'</button>'
    if(!locked){
      const [a,b]=bar.querySelectorAll('select')
+     for(const name of categories)a.add(new Option(name,name))
      a.value=source;b.value=filter
      a.onchange=()=>{source=a.value;render();scrollTo(0,0)}
      b.onchange=()=>{filter=b.value;render();scrollTo(0,0)}
@@ -63,7 +65,7 @@ review=(()=>{
    const rows=ids.map(id=>({id,title:data[id][0],type:data[id][2],file:data[id][7],source:data[id][3],status:status(id)}))
    const content=JSON.stringify({locked,images:locked?rows.filter(r=>r.status==='keep'):rows},null,2)
    const a=document.createElement('a')
-   a.download=batch?(locked?'StyleMate-56-定稿.json':'StyleMate-56-进度.json'):locked?'StyleMate-定稿.json':'StyleMate-审核进度.json'
+   a.download=categories.length?(locked?'StyleMate-59-定稿.json':'StyleMate-59-进度.json'):batch?(locked?'StyleMate-56-定稿.json':'StyleMate-56-进度.json'):locked?'StyleMate-定稿.json':'StyleMate-审核进度.json'
    a.href=URL.createObjectURL(new Blob([content],{type:'application/json'}))
    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }

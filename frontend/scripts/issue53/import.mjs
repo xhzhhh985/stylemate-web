@@ -31,3 +31,25 @@ export async function importLibrary(root,data,additional=false){
    console.log(type,Object.values(data).filter(r=>r[7]?.startsWith(type+'/')).length)
  }
 }
+
+export async function appendBatch(root, folder, data){
+ const dir=join(root,folder)
+ const csv=await readFile(join(dir,'素材清单.csv'),'utf8')
+ const hashes=new Set(Object.values(data).filter(r=>r[4].startsWith('data:')).map(r=>
+   createHash('sha256').update(Buffer.from(r[4].split(',')[1],'base64')).digest('hex')))
+ const counts=new Map()
+ for(const line of csv.trim().split(/\r?\n/).slice(1)){
+   const [,category,file,,,,,source]=line.split(',')
+   if(!category||!file||/[\\/:]/.test(category+file)||category==='..'||!/^https?:\/\//i.test(source)||!file.endsWith('.jpg'))throw Error('清单格式错误 '+line)
+   const bytes=await readFile(join(dir,category,file))
+   if(bytes.readUInt16BE()!==0xffd8)throw Error('不是 JPEG '+file)
+   const hash=createHash('sha256').update(bytes).digest('hex')
+   if(hashes.has(hash)){console.log('重复图片',file);continue}
+   hashes.add(hash)
+   const title=parse(file).name.replace(/^\d+_/,'').replace(/[<>&"]/g,'').replaceAll('+',' · ')
+   data['local-'+hash]=[title,category,'穿搭',new URL(source).href,
+     'data:image/jpeg;base64,'+bytes.toString('base64'),'本地图库','',[folder,category,file].join('/'),'new','',category]
+   counts.set(category,(counts.get(category)||0)+1)
+ }
+ console.log(Object.fromEntries(counts))
+}

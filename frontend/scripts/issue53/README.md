@@ -20,3 +20,7 @@
 ## 第 58 期完整画册
 
 为本地 approved.json 每条记录添加 chapter 分组名并按阅读顺序排列。从仓库根目录运行 `node frontend/scripts/issue53/lookbook.mjs`，在前端构建前生成 public/approved/index.html，并输出可离线查看的 .local-run/StyleMate-58.html。两份文件均只在本地使用。
+
+## 第 59 期第三批审核
+
+在仓库根目录执行 `node frontend/scripts/issue53/build.mjs "../穿搭图片素材库" "StyleMate-56-定稿.json" "第三批_男装夏装职场运动平铺"`，定稿路径按实际位置替换。读取新目录自己的八列素材清单，跳过未列出的总览和重复文件，沿用上次定稿。打开 .local-run/StyleMate-59.html，按目录筛选，最终确定导出所有未删除的图片记录。筛选仅影响浏览。
