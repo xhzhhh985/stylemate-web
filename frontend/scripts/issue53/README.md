@@ -9,10 +9,10 @@
 
 执行 `node frontend/scripts/issue53/build.mjs "../穿搭图片素材库"`，用含「穿搭」「单品」两个子目录的本地目录生成 .local-run/StyleMate-55.html。支持 JPG、PNG、WebP，按内容去重。可选的素材清单.csv 按分类、文件名匹配来源，沿用八列格式，不支持字段内含逗号。根目录的总览图会跳过。
 
-在同一浏览器、同一路径打开，进度存放在 localStorage。卡片或大图都能保留、删除或撤销。最终确定跨两栏汇总，仅导出保留项的 JSON 清单，可以继续审核。清单不含图片，关联原文件相对路径或旧图 ID。审核页内嵌本地图，删除只修改审核状态，请勿公开分享审核页。
+在同一浏览器、同一路径打开，进度存放在 localStorage。默认全部入选。卡片或大图点击删除，切换到已删除可恢复。最终确定跨两栏汇总，仅导出保留项的 JSON 清单，可以继续审核。清单不含图片，关联原文件相对路径或旧图 ID。审核页内嵌本地图，删除只修改审核状态，请勿公开分享审核页。
 
 ## 第 56 期追加审核
 
-在仓库根目录执行 `node frontend/scripts/issue53/build.mjs "../穿搭图片素材库" "上轮定稿.json"`。生成 .local-run/StyleMate-56.html，沿用上一轮保留项，只追加「一整套套装」下的子目录图片。旧外链可用 .local-run/selected/编号.jpg 本地副本。默认仅展示新增项，最终确定时合并两轮的保留项。请在同一浏览器和路径继续操作。
+在仓库根目录执行 `node frontend/scripts/issue53/build.mjs "../穿搭图片素材库" "上轮定稿.json"`。生成 .local-run/StyleMate-56.html，沿用上一轮保留项，默认入选，只追加「一整套套装」下的子目录图片。旧外链可用 .local-run/selected/编号.jpg 本地副本。默认仅展示新增项，最终确定时合并两轮未删除的图片。请在同一浏览器和路径继续操作。
 
 网站可选读入 frontend/src/approved.json（Selection 数组），图片在 frontend/public/approved/。这两处本地内容不进入 Git 或 Docker。未配置时使用原有六套照片，访客单品和私人衣橱保持独立。

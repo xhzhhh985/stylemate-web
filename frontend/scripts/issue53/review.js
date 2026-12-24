@@ -2,19 +2,21 @@ review=(()=>{
  const batch=all.some(id=>data[id][8]==='previous')
  const key=batch?'stylemate.selection.56':'stylemate.selection.55'
  const ids=batch?[...all.filter(id=>data[id][8]==='new'),...all.filter(id=>data[id][8]==='previous')]:[...all.filter(id=>data[id][7]),...all.filter(id=>!data[id][7])]
- let marks=Object.fromEntries(ids.filter(id=>data[id][8]==='previous').map(id=>[id,'keep'])),locked=false,saved=true
+ let marks={},locked=false,saved=true
  try{
    const state=JSON.parse(localStorage.getItem(key)||'{}')
    marks=state.marks||marks
    locked=!!state.locked&&ids.some(id=>marks[id]==='keep')
  }catch{saved=false}
+ // Earlier locked exports included only explicit keeps. Preserve those exact choices.
+ for(const id of ids) marks[id]=marks[id]==='drop'||(locked&&marks[id]!=='keep')?'drop':'keep'
  const bar=document.createElement('div')
  bar.id='review'
  q('header').after(bar)
  dlg.querySelector('div').after(document.createElement('aside'))
  const kept=()=>ids.filter(id=>marks[id]==='keep')
- const status=id=>marks[id]||'pending'
- let filter='all',source=batch?'new':'all'
+ const status=id=>marks[id]
+ let filter='keep',source=batch?'new':'all'
  function save(){
    try{localStorage.setItem(key,JSON.stringify({marks,locked}));saved=true}
    catch{saved=false}
@@ -23,21 +25,19 @@ review=(()=>{
    document.body.classList.toggle('reviewing',!locked)
    if(locked)return kept()
    return ids.filter(id=>(source==='all'||(batch?data[id][8]===source:!!data[id][7]===(source==='local')))&&
-     (filter==='all'||status(id)===filter))
+     status(id)===filter)
  }
  function controls(id){
    if(locked)return ''
-   const yes=marks[id]==='keep', no=marks[id]==='drop'
-   return '<div class="actions" data-key="'+id+'">'+
-     '<button data-mark="keep" class="'+(yes?'yes':'')+'">'+(yes?'✓ 已保留':'保留')+'</button>'+
-     '<button data-mark="drop" class="'+(no?'no':'')+'">'+(no?'恢复':'删除')+'</button></div>'
+   const removed=status(id)==='drop'
+   return '<div class="actions" data-key="'+id+'"><button data-mark="'+(removed?'keep':'drop')+'">'+(removed?'恢复':'删除')+'</button></div>'
  }
  function update(){
 
    const n=kept().length,d=ids.filter(id=>marks[id]==='drop').length
    bar.innerHTML=(locked?'':'<select aria-label="素材来源"><option value="all">全部图库</option>'+(batch?'<option value="new">本轮新增</option><option value="previous">上轮定稿</option>':'<option value="local">新增图库</option><option value="old">原有图库</option>')+'</select>'+
-     '<select aria-label="审核状态"><option value="all">全部状态</option><option value="pending">待审核</option><option value="keep">已保留</option><option value="drop">已删除</option></select>')+
-     '<summary>'+(locked?'已定稿 '+n+' 张':(batch?'本轮待审 '+ids.filter(id=>data[id][8]==='new'&&status(id)==='pending').length+' · ':'')+'共 '+ids.length+(batch?'':' · 待审 '+(ids.length-n-d))+' · 保留 '+n+' · 已删除 '+d)+'</summary>'+
+     '<select aria-label="审核状态"><option value="keep">入选</option><option value="drop">已删除</option></select>')+
+     '<summary>'+(locked?'已定稿 '+n+' 张':'当前 '+visible.length+' 张 · 共入选 '+n+' 张 · 已删除 '+d+' 张')+'</summary>'+
      (saved?'':'<b>浏览器无法保存，请导出清单</b>')+
      '<button id="export">导出清单</button><button class="go">'+(locked?'继续审核':'最终确定')+'</button>'
    if(!locked){
@@ -49,13 +49,12 @@ review=(()=>{
    q('#export').onclick=download
    bar.querySelector('.go').onclick=()=>{
      if(!locked){
-       if(!n)return alert('请先保留至少一张图片。')
+       if(!n)return alert('已全部删除，请先恢复至少一张图片。')
        const count=kept().filter(id=>data[id][2]==='穿搭').length
-       if(!confirm('确定保留 '+count+' 张穿搭、'+(n-count)+' 张单品？\n其余 '+(ids.length-n)+' 张不会进入定稿。原图不受影响。'))return
        page=count?0:1
      }
      locked=!locked
-     source=filter='all'
+     source='all';filter='keep'
      save();go(page)
      if(locked)download()
    }
@@ -72,15 +71,18 @@ review=(()=>{
    const mark=e.target.dataset.mark
    if(!mark||locked)return
    const id=e.target.parentElement.dataset.key
-   marks[id]=marks[id]===mark?'pending':mark
+   marks[id]=mark
    save()
-   if(filter==='all'){
-     q('main [data-key="'+id+'"]').outerHTML=controls(id)
+   q('main [data-key="'+id+'"]').closest('figure').remove()
+   visible=visible.filter(key=>key!==id)
+   if(!visible.length)render()
+   else{
+     q('footer span').textContent=visible.length+' 张'
      update()
-   }else render()
+   }
    if(dlg.open){
      if(!visible.length)dlg.close()
-     else step(filter==='all'?1:0)
+     else step(0)
    }
  })
  return {list,controls,update}

@@ -28,9 +28,7 @@ figcaption{font-size:13px}
 #review .go{margin:0;padding:7px 15px}
 .actions{display:flex;gap:8px;font-size:14px}
 .actions button{padding:5px 12px;background:transparent;border:1px solid #cac4b6;cursor:pointer;display:block}
-.actions .yes{background:#243d31;color:white}
-.actions .no{background:#ab331c;color:white}
-figure:has(.no) img{opacity:.38}
+.actions [data-mark="drop"]{color:#a83220}
 body.reviewing figure img,figure:has([data-id^="local-"]) img{object-fit:contain;object-position:center}
 dialog aside{display:inline-block}
 @media(max-width:730px){#review{position:static;gap:7px;font-size:13px}.actions button{padding:5px}dialog img{height:58vh}dialog button{padding:6px}}
@@ -59,7 +57,7 @@ function mount(){
  if(data[b.dataset.id][3])card.querySelector('figcaption').append(a)
 }
  img.src=data[b.dataset.id][4]
- b.onclick=()=>{idx=i;step(0);dlg.showModal()}
+ b.onclick=()=>{idx=visible.indexOf(b.dataset.id);step(0);dlg.showModal()}
  })
 }
 function step(n){
