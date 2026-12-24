@@ -613,3 +613,13 @@ body:has(dialog[open]) {
   .app-shell .plaza-heading h1 { font-size:21px; }
   .app-shell .plaza-heading .outline-button { min-height:32px; padding:5px 9px; }
 }
+
+.daily-pick{min-width:0}
+.daily-pick .photo-pick{aspect-ratio:auto;transform:none;background:var(--panel);box-shadow:4px 4px var(--ink);padding:10px}
+.daily-pick .photo-pick:before,.daily-pick .photo-pick:after{display:none}
+.daily-pick .photo-pick .spread{position:relative;inset:auto;height:clamp(320px,33vw,490px);width:100%;background:#edebe4}
+.daily-pick .photo-pick .label{z-index:1;background:var(--panel);padding:4px 8px;font-size:13px}
+.daily-pick .photo-pick .caption{position:static;gap:8px;padding:10px 4px 0;font-size:16px;text-align:left}
+.pick-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:20px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.pick-actions button{color:#a42d19;font-weight:700;font-size:15px}
+@media(max-width:700px){.daily-pick .photo-pick .spread{height:300px}.daily-pick .photo-pick{width:100%}}

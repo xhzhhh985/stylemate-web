@@ -31,7 +31,9 @@ import { fetchFeed, fromCommunityPost, listCommunityPosts, type CommunityPost, t
 import { composeLooks, recommendFromWardrobe, recommendFromWardrobeSelection, wardrobeSelectionIssue } from '../wardrobeRecommendations'
 import { demoItems, inspiration as illustrations } from '../demoData'
 import { stylingRequests } from '../stylingRequests'
-import { rankLooks, readTaste, seasonNow, type Taste } from '../lookRanking'
+import HomePicks from '../components/HomePicks.vue'
+import RemakePanel from '../components/RemakePanel.vue'
+import { recommendations, readTaste, seasonNow, type Taste } from '../lookRanking'
 import { photoItems, photoLooks, selectedLooks, type Selection } from '../photoCatalog'
 import { wardrobeRequest } from '../wardrobeApi'
 import { legacyData, outfitsKey, loadWardrobe, wardrobeKey } from '../wardrobeStorage'
@@ -213,10 +215,18 @@ function saveTaste(next: Taste) {
 }
 const ranking = computed(() => ({
   taste: {...taste.value, styles: taste.value.styles.length ? taste.value.styles : prefs.value.styles},
-  season: seasonNow(), items: authUser.value ? items.value : [],
+  season: taste.value.season || seasonNow(), items: items.value,
   liked: liked.value, favorites: favorites.value, history: remoteOutfits.value,
 }))
-const recommendedSamples = computed(() => rankLooks(sampleLooks.value,ranking.value))
+const pickOffset=ref(0)
+const readyOnly=ref(false)
+watch([tasteKey,photoMode],()=>{pickOffset.value=0;readyOnly.value=false})
+function configureHome(next:Taste){
+ pickOffset.value=0
+ saveTaste(next)
+}
+const homePicks = computed(() => recommendations(sampleLooks.value, ranking.value))
+const recommendedSamples = computed(() => homePicks.value.map(r=>r.post))
 const homeLooks=computed<Outfit[]>(()=>{
  if(photoMode.value && !authUser.value) return recommendedSamples.value.slice(0,4)
  const collection:Outfit[]=[]
@@ -247,11 +257,18 @@ const homeLooks=computed<Outfit[]>(()=>{
  const fallback=[...savedOutfits.value,...publishedOutfits(remoteOutfits.value),...recommendedSamples.value]
  return [...collection,...fallback].slice(0,4)
 })
-const heroLook=computed(()=>homeLooks.value[0])
+const heroLook=computed(()=>recommendedSamples.value[0] ?? homeLooks.value[0])
+const extraLooks=computed(()=>page.value==='home'
+  ? homeLooks.value.filter(look=>!look.demo).slice(0,3)
+  : homeLooks.value.slice(0,3))
+function rememberHome(outfit:Outfit){
+ if(outfit.style)saveTaste({...taste.value,views:[outfit.style,...taste.value.views].slice(0,20)})
+}
 function visitLook(outfit:Outfit){
  if(outfit.generated){
    detailLook.value=outfit
  }else if(outfit.ownerId||outfit.demo){
+   rememberHome(outfit)
    openCollection('community')
    inboxPost.value=outfit
  }else editLook(outfit)
@@ -384,6 +401,7 @@ async function useAccount(user: AuthUser | null) {
   displayName.value = user?.nickname ?? initialDisplayName()
   nameDraft.value = displayName.value
   resultVisible.value = false
+  inspiration.value = undefined
   compareBaseId.value = null
   compareCandidateId.value = 0
   customItemIds.value = []
@@ -667,10 +685,13 @@ function startRemake(post: Outfit) {
   if (post.withdrawn) return
   openComparison(post)
   compareMode.value = 'custom'
-  const result = recreate(post, items.value)
+  resetRemake(post)
+  customTitle.value = ('同款 · ' + post.title).slice(0, 40)
+}
+function resetRemake(post:Outfit){
+  const result = recreate(post, items.value, ranking.value.season)
   inspiration.value = result
   customItemIds.value = result.slots.flatMap(s => s.match ? [s.match.id] : [])
-  customTitle.value = ('同款 · ' + post.title).slice(0, 40)
 }
 function saveCustom() {
   if (!customOutfit.value || !compareBase.value) return
@@ -1171,11 +1192,17 @@ function chooseWardrobePhoto(event: Event) {
                 :uid="authUser?.id" :busy="matching" :items="items" :photo="photoImage?product:undefined" :colors="colorTones"
                 :similar="photoUse==='similar'" @clear-photo="clearPhoto" @product="selectProduct" @add="importProduct" @run="submit"/>
             </div>
-            <button v-if="page==='home' && heroLook" type="button" class="poster" @click="visitLook(heroLook)">
+            <div v-if="page==='home' && heroLook" class="daily-pick">
+            <button type="button" class="poster" :class="{'photo-pick':heroLook.imageUrl}" @click="visitLook(heroLook)">
               <span class="label">LOOK 01.</span>
               <LookSpread :look="heroLook"/>
-              <span class="stamp">{{heroLook.demo?'示例':'今日'}}<b>Pick</b></span><span class="caption"><span>{{heroLook.title}}</span><StyleIcon name="arrow"/></span>
+              <span v-if="!heroLook.imageUrl" class="stamp">{{heroLook.demo?'示例':'今日'}}<b>Pick</b></span><span class="caption"><span>{{heroLook.title}}</span><StyleIcon name="arrow"/></span>
             </button>
+              <div v-if="heroLook.demo" class="pick-actions">
+                <span>{{homePicks[0]?.reason}} · 可搭 {{homePicks[0]?.matches}}/{{heroLook.garments.length}} 件</span>
+                <button type="button" @click="startRemake(heroLook)">{{authUser?'用我的衣橱试搭':'用演示衣橱试搭'}} →</button>
+              </div>
+            </div>
             <button v-else-if="page==='home'" type="button" class="poster starter" @click="showAdd=true">
               <StyleIcon name="hanger"/><strong>{{items.length?'继续添加衣物':'录入第一件衣物'}} →</strong>
             </button>
@@ -1230,11 +1257,14 @@ function chooseWardrobePhoto(event: Event) {
               </div>
             </div>
           </section>
-          <template v-if="!resultVisible&&!matching&&!matchError && homeLooks.length>(page==='home'?1:0)">
-            <div class="edit-heading"><h2><StyleIcon name="star"/>{{page==='home'?'试试这几套':'从喜欢的一套开始'}}</h2>
+          <HomePicks v-if="page==='home'&&!resultVisible&&!matching&&!matchError"
+            :key="String(authUser?.id ?? 0)+photoMode" v-model:offset="pickOffset" v-model:ready-only="readyOnly" :picks="homePicks" :taste="taste" :photos="photoMode"
+            :guest="!authUser" :empty="!items.length" @save="configureHome" @open="visitLook" @try-on="startRemake" @more="openCollection('community')" />
+          <template v-if="!resultVisible&&!matching&&!matchError && extraLooks.length">
+            <div class="edit-heading"><h2><StyleIcon name="star"/>{{page==='home'?'我的衣橱组合':'从喜欢的一套开始'}}</h2>
               <button class="text-button" @click="openCollection('community')">更多灵感 <StyleIcon name="arrow"/></button></div>
             <div class="ed-grid">
-              <button class="ed-card" v-for="(look,index) in homeLooks.slice(page==='home'?1:0,page==='home'?4:3)" :key="look.id" @click="visitLook(look)">
+              <button class="ed-card" v-for="(look,index) in extraLooks" :key="look.id" @click="visitLook(look)">
                 <div class="ed-cover"><small>0{{index+1}} /</small><LookSpread :look="look"/></div>
                 <h3>{{look.title}} <StyleIcon name="arrow"/></h3><p>{{look.demo?'示例 · ':''}}{{look.scene}}　/　{{look.garments.length?look.garments.length+' 件单品':'整套照片'}}</p>
               </button>
@@ -1297,24 +1327,17 @@ function chooseWardrobePhoto(event: Event) {
                 <button v-else-if="compareError || compareMore" type="button" class="text-button" @click="loadComparisonPage">{{ compareError ? '加载失败，点击重试' : '加载更多社区穿搭' }}</button>
                 </template>
                 <template v-else>
-                  <section v-if="inspiration" class="remake-info">
-                    <strong>{{ authUser ? '我的衣橱' : '演示衣橱' }} · 同款建议</strong>
-                    <p v-if="!inspiration.slots.length">原帖没有标注单品，请参考左侧照片手动选衣。</p>
-                    <template v-else>
-                      <p>按{{ inspiration.season }}季及四季衣物匹配，优先同色、同风格。可在下方自由增减。</p>
-                      <div v-for="slot in inspiration.slots" :key="slot.source.id">
-                        {{ slot.source.name }} →
-                        <span v-if="slot.match">{{ slot.match.name }} · {{ slot.match.color === slot.source.color ? '同色' : '异色替代' }}{{ customItemIds.includes(slot.match.id) ? '' : '（未选）' }}</span>
-                        <b v-else>缺少合适的{{ slot.source.category }}</b>
-                      </div>
-                    </template>
-                    <button v-if="!items.length" type="button" class="text-button" @click="navigate('wardrobe')">去衣橱录入单品 →</button>
-                  </section>
+                  <RemakePanel v-if="inspiration" v-model="customItemIds" :source="compareBase" :plan="inspiration"
+                    :guest="!authUser" :empty="!items.length" @reset="resetRemake(compareBase)" @wardrobe="navigate('wardrobe')" @limit="notify('每套最多 12 件')" />
                   <p v-else class="comparison-count">从我的衣橱选衣物，右侧会立即更新；这套组合不会自动保存。</p>
                   <button v-if="!previewLook" type="button" class="outline-button" :disabled="customItems.length < 2 || customItems.length > 12" @click="saveCustom">保存为我的穿搭 · 2–12 件</button>
                   <label class="comparison-search">给临时穿搭起个名字<input v-model="customTitle" maxlength="40" placeholder="即时组合" /></label>
                   <p class="comparison-count">已选 {{ customItems.length }} 件：{{ customItems.map(item => item.name).join('、') || '点击下方衣物图片' }} <button v-if="customItemIds.length" class="text-button" type="button" @click="customItemIds = []">清空</button></p>
-                  <ClosetBrowser :items="items" :selected="customItemIds" @choose="toggleCustomItem($event.id)" />
+                  <details v-if="inspiration && items.length" class="manual-remake">
+                    <summary>从衣橱手动增减衣物</summary>
+                    <ClosetBrowser :items="items" :selected="customItemIds" @choose="toggleCustomItem($event.id)" />
+                  </details>
+                  <ClosetBrowser v-else-if="!inspiration" :items="items" :selected="customItemIds" @choose="toggleCustomItem($event.id)" />
                 </template>
               </div>
             </div>
@@ -1394,7 +1417,5 @@ function chooseWardrobePhoto(event: Event) {
 .match-panel .inline-notice {display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .match-panel .inline-notice strong{width:100%}
 .match-panel .inline-notice button{font-size:.82rem;padding:8px 12px}
-.remake-info { background: var(--panel); border-left: 3px solid var(--accent); padding: 12px; font-size: 13px; overflow-wrap: anywhere; }
-.remake-info p { color: var(--muted); margin: 6px 0; }
-.remake-info b { color: var(--danger); }
+.manual-remake summary { cursor:pointer; padding:10px 0; font-weight:600; }
 </style>

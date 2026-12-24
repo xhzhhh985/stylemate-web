@@ -2,9 +2,10 @@
 import { ref } from 'vue'
 import { channels, inChannel, cuts, routines, type Taste } from '../lookRanking'
 import type { Outfit } from '../outfitTypes'
+import { seasons } from '../labels'
 import { styles } from '../styleIntent'
 
-const props = defineProps<{ samples: Outfit[]; photos: boolean; taste: Taste }>()
+const props = defineProps<{ compact?: boolean; samples: Outfit[]; photos: boolean; taste: Taste }>()
 const emit = defineEmits<{ save: [taste: Taste] }>()
 const cut = defineModel<string>('cut', { required: true })
 const channel = defineModel<string>('channel', { required: true })
@@ -22,13 +23,13 @@ function save() {
 <template>
   <div class="tools">
     <div class="segments">
-      <template v-if="photos">
+      <template v-if="photos && !compact">
         <button type="button" v-for="name in ['', ...cuts]" :key="name"
           :aria-pressed="cut === name" @click="cut = name">{{ name || '全部' }}</button>
       </template>
       <button class="configure" type="button" @click="configure">推荐偏好</button>
     </div>
-    <div class="scenes">
+    <div v-if="!compact" class="scenes">
       <button v-for="name in Object.keys(channels).filter(c => c !== '上班' && samples.some(p => p.demo && inChannel(p,c)))" type="button" :key="name"
         :aria-pressed="channel === name" @click="channel = channel === name ? '' : name">{{ name }}</button>
     </div>
@@ -42,6 +43,11 @@ function save() {
         <button v-for="name in ['', ...cuts]" :key="name" type="button"
           :aria-pressed="draft.cut === name" @click="draft.cut = name">{{ name || '不限' }}</button>
       </div>
+      <h3>优先推荐哪个季节？</h3>
+      <div class="segments">
+        <button v-for="name in ['', ...seasons]" :key="name" type="button"
+          :aria-pressed="(draft.season || '') === name" @click="draft.season = name">{{ name || '当季' }}</button>
+      </div>
       <h3>平时去哪里？</h3>
       <div class="segments">
         <button v-for="name in ['', ...routines]" :key="name" type="button"
@@ -53,7 +59,7 @@ function save() {
           <input v-model="draft.styles" type="checkbox" :value="name" /> {{ name }}
         </label>
       </div>
-      <p>也会参考当季、衣橱、互动和最近浏览的风格。未选风格时沿用账号偏好。</p>
+      <p>也会参考衣橱、互动和最近浏览的风格。未选风格时沿用账号偏好。</p>
       <button type="button" class="text-button" @click="draft.views=[]">{{ draft.views.length ? '清除本机浏览偏好' : '没有浏览记录' }}</button>
       <footer>
         <button type="button" class="outline-button" @click="dialog?.close()">暂不设置</button>
@@ -72,7 +78,7 @@ function save() {
 .scenes button { flex:none; }
 .scenes button,.choices label { border:1px solid #19191535; background:var(--panel); border-radius:20px; }
 .scenes button[aria-pressed=true],.choices label:has(:checked) { border-color:var(--accent); color:#ab291a; background:#fff1eb; }
-dialog { padding:0; border:1px solid; width:min(440px,94vw); color:var(--ink); background:var(--panel); }
+dialog { max-height:90dvh;overflow:auto;padding:0; border:1px solid; width:min(440px,94vw); color:var(--ink); background:var(--panel); }
 dialog::backdrop { background:#14110c88; }
 form { padding:24px; }
 h2 { font-size:22px; }

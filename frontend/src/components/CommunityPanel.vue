@@ -305,7 +305,7 @@ function remove(post: Outfit) {
     </template>
     <template #recreate>
       <button v-if="!detail.withdrawn" type="button" class="outline-button remake"
-        @click="emit('cache', [detail]); emit('recreate', detail)">{{ detail.garments.length ? '用我的衣橱搭同款' : '仅有照片 · 手动搭同款' }} →</button>
+        @click="emit('cache', [detail]); emit('recreate', detail)">{{ detail.garments.length ? (user?'用我的衣橱搭同款':'用演示衣橱试搭') : '仅有照片 · 手动搭同款' }} →</button>
     </template>
     <template #comments>
       <ReportContent v-if="user && detail.serverId && detail.ownerId && detail.ownerId !== user.id && !detail.withdrawn"

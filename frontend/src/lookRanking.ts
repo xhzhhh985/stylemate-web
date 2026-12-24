@@ -1,5 +1,6 @@
+import { recreate } from './recreate.ts'
 import type { Outfit, Garment } from './outfitTypes'
-import { fitsSeason } from './labels.ts'
+import { fitsSeason, seasons } from './labels.ts'
 
 export const cuts = ['女装','男装','中性']
 export const channels: Record<string, RegExp> = {
@@ -20,47 +21,61 @@ export function seasonNow(month = new Date().getMonth() + 1) {
   return ['冬','春','夏','秋'][Math.floor(month % 12 / 3)]!
 }
 export const routines = ['校园','职场']
-export type Taste = { routine?: string; cut: string; styles: string[]; views: string[] }
+export type Taste = { season?:string; routine?: string; cut: string; styles: string[]; views: string[] }
 export function readTaste(raw: string | null): Taste {
   try {
     const t = JSON.parse(raw || '{}')
     const strings = (a:unknown) => Array.isArray(a) ? a.filter(x => typeof x === 'string').slice(0,20) : []
-    return { routine: routines.includes(t.routine) ? t.routine : '', cut: cuts.includes(t.cut) ? t.cut : '', styles: strings(t.styles), views: strings(t.views) }
-  } catch { return {routine:'', cut:'', styles:[], views:[]} }
+    return { season: seasons.includes(t.season)?t.season:'', routine: routines.includes(t.routine) ? t.routine : '', cut: cuts.includes(t.cut) ? t.cut : '', styles: strings(t.styles), views: strings(t.views) }
+  } catch { return {season:'',routine:'', cut:'', styles:[], views:[]} }
 }
 
 export type Context = {
   taste: Taste; season: string; items: Garment[]; liked: number[]; favorites: number[]; history: Outfit[]
 }
-export function rankLooks(rows: Outfit[], context: Context) {
+export function recommendations(rows: Outfit[], context: Context) {
   const {taste, season, items, liked, favorites, history} = context
   const interests = new Set(history.filter(p => p.serverId && (liked.includes(p.serverId) ||
     favorites.includes(p.serverId))).map(p => p.style).filter(Boolean))
-  const closet = new Set(items.filter(g => fitsSeason(g.season,season)).map(g => g.category + g.color))
   const choices = rows.map((post, position) => {
     const style = post.style || ''
     const preferred = taste.styles.includes(style)
     const aligned = taste.cut && post.cut === taste.cut
-    const fit = post.garments.filter(g => closet.has(g.category+g.color)).length / Math.max(1,post.garments.length)
+    const plan = recreate(post,items,season)
+    const total = post.garments.length
+    const matches = plan.matched
+    const ready = total >= 2 && matches===total && post.garments.some(g=>g.category!=='配饰'&&g.category!=='鞋子')
+    const fit = (matches + (plan.score - 100*matches)/17) / (2*Math.max(1,total))
+    const seasonal = fitsSeason(post.season,season)
     const recent = taste.views.filter(t => t === style).length
-    const score = (preferred ? 16 : 0) + (aligned ? 9 : 0) + (fitsSeason(post.season,season) ? 25 : 0)
-      + 20*fit + Math.min(15, (interests.has(style) ? 9 : 0) + recent*3)
+    const score = (preferred ? 24 : 0) + (aligned ? 36 : 0) + (seasonal ? 25 : 0)
+      + 28*fit + Math.min(15, (interests.has(style) ? 9 : 0) + recent*3)
       + Math.min(10, Math.log2(1+(post.likes || 0))*2) + 5*(1-position/rows.length)
     const daily = post.demo && (inChannel(post,'校园') || inChannel(post,'职场'))
     const routine = taste.routine && inChannel(post,taste.routine)
-    return {post,score:score + (daily ? 6 : 0) + (routine ? 20 : 0)}
+    const reasons = [
+      aligned && post.cut, routine && taste.routine, preferred && style,
+      interests.has(style) && !preferred && '常收藏或点赞的风格',
+      recent>=2 && !preferred && '最近常看的风格',seasonal && season+'季',
+    ].filter(Boolean).slice(0,2)
+    return {post, ready, matches, total, reason: reasons.join(' · ') || style || post.scene,
+      score:score + (ready?6:0) + (daily ? 6 : 0) + (routine ? 24 : 0)}
   })
   // Reduce repeated styles/scenes without mutating server order or pagination cursors.
-  const result: Outfit[] = []
+  const result: typeof choices = []
   while (choices.length) {
     let best = 0, high = -Infinity
-    const last = result.at(-1)
+    const last = result.at(-1)?.post
     choices.forEach(({post,score},i) => {
       const adjusted = score - (post.style && post.style === last?.style ? 13 : 0)
         - (post.scene && post.scene === last?.scene ? 9 : 0)
       if (adjusted > high) { best = i; high = adjusted }
     })
-    result.push(choices.splice(best,1)[0]!.post)
+    result.push(choices.splice(best,1)[0]!)
   }
   return result
+}
+
+export function rankLooks(rows: Outfit[], context: Context) {
+  return recommendations(rows,context).map(r=>r.post)
 }
